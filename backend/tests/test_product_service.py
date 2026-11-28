@@ -1,13 +1,17 @@
-"""WS-E3.21a: unit tests for ProductService.list_products (current behaviour).
+"""WS-E3.21a / WS-E3.23: unit tests for ProductService (current behaviour).
 
 A local recording fake replaces the MongoDB collection: get_database is
 monkeypatched, so nothing connects to MongoDB. All documents are built here.
+Route tests call the app over ASGI without running its lifespan.
 """
 
+import httpx
 import pytest
 from pydantic import ValidationError
 
+import main
 import services.product_service as product_service_mod
+from models.product import Product
 from services.product_service import ProductService
 
 
@@ -42,7 +46,15 @@ class RecordingCollection:
         self.total = len(docs) if total is None else total
         self.count_queries = []
         self.find_queries = []
+        self.find_one_queries = []
         self.cursor = None
+
+    async def find_one(self, query):
+        self.find_one_queries.append(query)
+        for doc in self.docs:
+            if doc["_id"] == query.get("_id"):
+                return dict(doc)
+        return None
 
     async def count_documents(self, query):
         self.count_queries.append(query)
@@ -200,3 +212,52 @@ async def test_missing_required_product_field_raises(use_collection):
     # Current behaviour: not handled here (the API would answer 500).
     with pytest.raises(ValidationError):
         await ProductService().list_products()
+
+
+# ---------------------------------------------------------------------------
+# get_product (WS-E3.23)
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def client():
+    transport = httpx.ASGITransport(app=main.app)  # lifespan is not run
+    return httpx.AsyncClient(transport=transport, base_url="http://test")
+
+
+async def test_get_product_found(use_collection):
+    collection = use_collection([make_doc(1), make_doc(2)])
+
+    product = await ProductService().get_product("p-002")
+
+    assert isinstance(product, Product)
+    assert product.id == "p-002"
+    # The string ID is used as-is (no ObjectId conversion).
+    assert collection.find_one_queries == [{"_id": "p-002"}]
+
+
+async def test_get_product_not_found(use_collection):
+    use_collection([make_doc(1)])
+
+    assert await ProductService().get_product("p-999") is None
+
+
+async def test_get_product_route_returns_product(use_collection, client):
+    use_collection([make_doc(1)])
+
+    async with client:
+        response = await client.get("/api/products/p-001")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["id"] == "p-001"
+    assert body["name"] == "Product 1"
+
+
+async def test_get_product_route_returns_404(use_collection, client):
+    use_collection([])
+
+    async with client:
+        response = await client.get("/api/products/p-999")
+
+    assert response.status_code == 404
+    assert response.json() == {"detail": "Product not found"}
