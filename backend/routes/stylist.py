@@ -5,8 +5,31 @@ from pydantic import BaseModel, Field
 from itertools import product as cartesian_product
 
 from dependencies import get_db
+from utils.product_response import shape_product_document
 
 router = APIRouter(prefix="/stylist", tags=["AI Stylist"])
+
+# Notes phrases that ask for no bright colours, and the colours that count as
+# bright. Compared after lower-casing (and stripping, for colours).
+AVOID_BRIGHT_PHRASES = (
+    "avoid bright", "no bright", "neutral colours", "neutral colors",
+)
+BRIGHT_COLORS = frozenset({
+    "red", "crimson", "neon", "orange", "yellow",
+    "hot pink", "lime", "bright green", "electric blue",
+})
+
+
+def wants_no_bright_colors(payload: "StylistPayload") -> bool:
+    notes = payload.notes.lower()
+    return any(phrase in notes for phrase in AVOID_BRIGHT_PHRASES)
+
+
+def has_bright_color(product: dict) -> bool:
+    return any(
+        str(color).strip().lower() in BRIGHT_COLORS
+        for color in product.get("colors", [])
+    )
 
 
 class StylistPayload(BaseModel):
@@ -29,7 +52,6 @@ def score_product(product: dict, payload: StylistPayload) -> int:
     score = int(float(product.get("rating", 0)) * 2)
     occasion = payload.occasion.lower()
     style = payload.style.lower()
-    notes = payload.notes.lower()
 
     if any(word in occasion for word in ["work", "office", "business"]):
         if any(word in text for word in [
@@ -65,23 +87,8 @@ def score_product(product: dict, payload: StylistPayload) -> int:
             score += 3
 
 
-    avoid_bright = any(word in notes for word in [
-        "avoid bright", "no bright", "neutral colours", "neutral colors",
-    ])
-
-    if avoid_bright:
-        colors = [
-            str(color).strip().lower()
-            for color in product.get("colors", [])
-        ]
-
-        bright_colors = {
-            "red", "crimson", "neon", "orange", "yellow",
-            "hot pink", "lime", "bright green", "electric blue",
-        }
-
-        if any(color in bright_colors for color in colors):
-            score -= 8
+    if wants_no_bright_colors(payload) and has_bright_color(product):
+        score -= 8
 
 
     return score
@@ -119,32 +126,10 @@ def category_key(product: dict) -> str:
 
 
 def matches_color_preferences(product: dict, payload: StylistPayload) -> bool:
-    notes = payload.notes.lower()
-
-    avoid_bright = any(
-        phrase in notes
-        for phrase in [
-            "avoid bright",
-            "no bright",
-            "neutral colours",
-            "neutral colors",
-        ]
-    )
-
-    if not avoid_bright:
+    if not wants_no_bright_colors(payload):
         return True
 
-    bright_colors = {
-        "red", "crimson", "neon", "orange", "yellow",
-        "hot pink", "lime", "bright green", "electric blue",
-    }
-
-    colors = {
-        str(color).strip().lower()
-        for color in product.get("colors", [])
-    }
-
-    return not any(color in bright_colors for color in colors)
+    return not has_bright_color(product)
 
 
 
@@ -166,10 +151,7 @@ async def generate_stylist_looks(
     }).to_list(length=500)
 
     for product in products:
-        product["id"] = str(product.pop("_id"))
-        product["currency"] = product.get("currency", "USD")
-        product["inStock"] = product.get("in_stock", True)
-        product["originalPrice"] = product.get("original_price")
+        shape_product_document(product)
 
     if not products:
         return [{
