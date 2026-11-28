@@ -106,9 +106,9 @@ supported".
 > The legacy manual scripts that used to be named `test_*.py` (`test_budget.py`
 > was collected as a test and called MongoDB and the exchange-rate API) now live
 > in `scripts/` with non-`test_` names, so pytest no longer collects them
-> (Phase 1 WS-E, step E1). `manual_budget_search` and
-> `manual_multicurrency_budget` use MongoDB and the exchange-rate API, and
-> `manual_exchange_rates` uses the exchange-rate API. Run one deliberately from
+> (Phase 1 WS-E, step E1). `manual_multicurrency_budget` uses MongoDB and the
+> exchange-rate API, and `manual_exchange_rates` uses the exchange-rate API.
+> Run one deliberately from
 > `backend/` with `python -m scripts.<name>`, for example
 > `python -m scripts.manual_exchange_rates`. The intent-detection checks are
 > now covered by `tests/test_intent_detector.py`. A bare `pytest` run from
