@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, Query
 from motor.motor_asyncio import AsyncIOMotorDatabase
 
 from dependencies import get_db
+from utils.product_response import shape_product_document
 
 router = APIRouter(prefix="/seasonal", tags=["Seasonal Recommendations"])
 
@@ -156,10 +157,7 @@ async def get_seasonal_recommendations(
     }).to_list(length=500)
 
     for product in products:
-        product["id"] = str(product.pop("_id"))
-        product["currency"] = product.get("currency", "USD")
-        product["inStock"] = product.get("in_stock", True)
-        product["originalPrice"] = product.get("original_price")
+        shape_product_document(product)
 
     ranked_products = sorted(
         products,

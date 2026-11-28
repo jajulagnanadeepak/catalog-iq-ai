@@ -12,7 +12,7 @@ from services.session_intent_service import session_intent_service
 
 router = APIRouter(prefix="/recommend", tags=["Recommendations"])
 
-SUPPORTED_CURRENCIES = {"USD", "INR", "EUR", "GBP"}
+SUPPORTED_CURRENCIES = ExchangeRateService.SUPPORTED_CURRENCIES
 
 
 @router.get(

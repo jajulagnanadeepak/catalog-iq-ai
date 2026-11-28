@@ -4,6 +4,7 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 from pydantic import BaseModel, Field
 
 from dependencies import get_db
+from utils.product_response import shape_product_document
 
 router = APIRouter(prefix="/budget", tags=["Budget Optimizer"])
 
@@ -47,10 +48,7 @@ async def optimize_budget(
 
     # Normalize the response shape expected by the frontend.
     for product in products:
-        product["id"] = str(product.pop("_id"))
-        product["currency"] = product.get("currency", "USD")
-        product["inStock"] = product.get("in_stock", True)
-        product["originalPrice"] = product.get("original_price")
+        shape_product_document(product)
 
     def price_of(product):
         return float(product.get("price", 0))
