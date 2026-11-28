@@ -24,7 +24,7 @@ def test_manual_multicurrency_budget_script_still_exists():
 
 
 def test_no_tracked_file_references_the_retired_script():
-    # Full literal name: it does not match the retained check_trousers script.
+    # Search for the full literal script name only.
     result = subprocess.run(
         ["git", "grep", "-n", "-I", "-F", NAME, "--", "."],
         cwd=REPO_ROOT,

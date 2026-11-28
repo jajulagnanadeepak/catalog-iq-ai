@@ -129,7 +129,6 @@ they are not part of the test suite. Run one deliberately from `backend/`:
 | `check_hm_catalog` | MongoDB `catalog_products`: count and one sample |
 | `check_image_urls` | MongoDB `products`, then an HTTP GET of every image URL |
 | `check_search_relevance` | FAISS index + MongoDB `catalog_products`; loads the embedding model (may download it into the model cache) |
-| `check_trousers` | MongoDB `products` (via `ProductService`) |
 
 ### 7. Swagger UI
 
