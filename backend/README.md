@@ -178,10 +178,9 @@ backend/
 ├── database/             # MongoDB connection + seed
 │   ├── connection.py
 │   └── seed.py
-├── utils/                # JWT, security, pagination
+├── utils/                # JWT, security
 │   ├── jwt.py
-│   ├── security.py
-│   └── pagination.py
+│   └── security.py
 ├── agents/               # Placeholder — future AI agents
 └── embeddings/           # Placeholder — future embedding models
 ```
