@@ -7,7 +7,6 @@ The service architecture is ready — swap _score_doc() with a vector similarity
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from models.product import Product
 from models.schemas import SearchPayload
-from typing import Optional
 
 
 class SearchService:

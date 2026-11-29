@@ -1,15 +1,4 @@
-import random
-
 from search import semantic_search
-
-
-class RecommendationEngine:
-    """
-    AI-powered recommendation engine.
-    Removes duplicate products and enriches them for the frontend.
-    """
-
-    from search import semantic_search
 
 
 class RecommendationEngine:
@@ -68,15 +57,3 @@ class RecommendationEngine:
                 break
 
         return recommendations
-
-    def get_reason(self, product):
-
-        category = product.get("category", "")
-
-        if category:
-            return (
-                f"Recommended because it closely matches your search "
-                f"in the {category} category."
-            )
-
-        return "Recommended based on semantic similarity."
