@@ -5,9 +5,10 @@ AI-powered commerce intelligence API.
 ## Quick Start
 
 ### 1. Prerequisites
-- **Python 3.11** (the version CI targets)
+- **Python 3.11** (the pinned versions in `requirements.txt` were verified on Python 3.11.9)
 - MongoDB Atlas cluster (or local MongoDB)
 - About 3 GB free RAM for the embedding model, FAISS index and (on first visual search) CLIP
+- Network access on first use: the embedding model and CLIP are downloaded from Hugging Face
 
 ### 2. Setup
 
@@ -27,7 +28,14 @@ cp .env.example .env               # Windows: copy .env.example .env
 # Edit .env: MONGODB_URL, DATABASE_NAME (exact, case-sensitive), JWT_SECRET
 ```
 
+Install both requirements files completely: several tests import modules that
+need `pandas` (for example `database/import_hm_catalog.py`) and fail at
+collection time if it is missing.
+
 ### 3. Data and search index
+
+The backend reads two separate product collections; see
+[Two catalogues](#two-catalogues) below.
 
 The H&M catalog (105,542 articles, **demo data only**) lives in the
 `catalog_products` collection. The semantic search index is a generated
@@ -60,8 +68,8 @@ the old `Products` collection, files `search.py` never loads) was retired in
 Phase 1 WS-E3.4; git history keeps it.
 
 The 12 demo products (`p-001` to `p-012`, the `products` collection used by
-product pages, recommendations, budget, stylist and visual search) come from
-`database/seed.py`:
+product pages, recommendations, budget, stylist, seasonal and visual search)
+come from `database/seed.py`:
 
 ```bash
 python -m database.seed            # dry run: database name, existing count, planned insert
@@ -103,6 +111,9 @@ collected but async tests without an explicit `@pytest.mark.asyncio` (which
 rely on `asyncio_mode = auto`) fail with "async def functions are not natively
 supported".
 
+There is no CI pipeline in this repository; run the suite locally before
+opening a pull request.
+
 > The legacy manual scripts that used to be named `test_*.py` (`test_budget.py`
 > was collected as a test and called MongoDB and the exchange-rate API) now live
 > in `scripts/` with non-`test_` names, so pytest no longer collects them
@@ -130,26 +141,128 @@ they are not part of the test suite. Run one deliberately from `backend/`:
 | `check_image_urls` | MongoDB `products`, then an HTTP GET of every image URL |
 | `check_search_relevance` | FAISS index + MongoDB `catalog_products`; loads the embedding model (may download it into the model cache) |
 
-### 7. Swagger UI
+#### Search evaluation (`eval/`)
 
-Open **http://localhost:8000/docs** in your browser.
+Offline relevance evaluation of the semantic-search rerankers (v1 vs v2). See
+`eval/README.md` and `eval/BASELINE.md`.
+
+### 7. API documentation
+
+- Swagger UI: **http://localhost:8000/docs**
+- ReDoc: **http://localhost:8000/redoc**
+- OpenAPI schema: **http://localhost:8000/openapi.json**
+
+### 8. Connecting the frontend
+
+The frontend's API client uses `VITE_API_BASE_URL` if set, otherwise `/api`
+(`src/lib/api/client.ts`). In development, `vite.config.ts` proxies `/api` to
+`http://127.0.0.1:8000`, so the default needs no CORS setup. If you point
+`VITE_API_BASE_URL` directly at the backend, the frontend's origin must be in
+`ALLOWED_ORIGINS`.
 
 ---
 
 ## API Endpoints
 
-| Method | Path | Description |
-|---|---|---|
-| `GET` | `/api/products` | List/filter/paginate products |
-| `GET` | `/api/products/{id}` | Single product detail |
-| `POST` | `/api/search` | Keyword product search |
-| `GET` | `/api/recommend` | Top-rated recommendations |
-| `POST` | `/api/intent` | NLU intent classification |
-| `POST` | `/api/auth/signup` | Create account → JWT |
-| `POST` | `/api/auth/login` | Login → JWT |
-| `GET` | `/health`, `/health/live`, `/health/ready` | Health probes |
+The table below matches `app.routes` in `main.py`. API routes are mounted
+under `/api`; the health probes and the documentation pages are not.
 
-All routes are prefixed with `/api` to match the Vite dev proxy and frontend `requestWithFallback`.
+**Auth** column: *None* means authentication is not required; *Bearer* means
+a valid JWT is required (`401` otherwise).
+
+### Used by the frontend
+
+| Method | Path | Auth | Reads | Description |
+|---|---|---|---|---|
+| `GET` | `/api/products` | None | `products` | List products. Query: `page`, `pageSize` (1–100), `category`, `minPrice`, `maxPrice`, `minRating`, `sort` |
+| `GET` | `/api/products/{product_id}` | None | `products` | Single product detail |
+| `POST` | `/api/semantic-search` | None | FAISS index + `catalog_products`, `session_events` | Semantic search. Body: `query`, `top_k` (1–50, default 10), optional `session_id`. `503` if the index is not loaded |
+| `GET` | `/api/recommend` | None | `products`, `session_events` | Recommendations. Query: `limit` (1–20), `query`, `max_price`, `currency` (`USD`, `INR`, `EUR`, `GBP`), `category`, `session_id` |
+| `POST` | `/api/intent/event` | None | writes `session_events` | Record a behaviour event (`view`, `click`, `wishlist`, `cart`, `purchase`) for a `session_id` |
+| `POST` | `/api/copilot/chat` | None | FAISS index + `catalog_products`, `products`, `session_events` | Shopping copilot. Body: `message` (1–2000 chars), optional `session_id` |
+| `POST` | `/api/stylist` | None | `products` | Outfit suggestions. Body: `occasion`, `style`, `bodyType`, `budget`, `notes` |
+| `POST` | `/api/budget` | None | `products` | Budget optimizer. Body: `budget`, `categories`, `priority` |
+| `GET` | `/api/seasonal` | None | `products` | Seasonal picks. Query: `season` (required: Spring, Summer, Autumn or Winter) |
+| `POST` | `/api/visual-search` | None | `products` | Image search with CLIP. Multipart field `image` (JPG, PNG or WebP, ≤ 8 MB) |
+| `POST` | `/api/auth/signup` | None | `users` | Create an account; returns `201` with `{access_token, token_type}`. `409` if the email exists |
+| `POST` | `/api/auth/login` | None | `users` | Log in; returns `{access_token, token_type}` |
+| `GET` | `/api/auth/me` | **Bearer** | `users` | Current user's profile |
+| `PUT` | `/api/auth/profile` | **Bearer** | `users` | Update `full_name`, `preferred_size`, `style_keywords` |
+
+### Legacy (no frontend caller)
+
+These stay available for compatibility. The frontend does not call them.
+
+| Method | Path | Auth | Reads | Description |
+|---|---|---|---|---|
+| `POST` | `/api/search` | None | `products` | **Legacy keyword search** over the 12 demo products (token overlap scoring, up to 500 documents loaded per request). Not semantic, despite its OpenAPI summary. Use `/api/semantic-search` instead |
+| `POST` | `/api/intent` | None | — | Rule-based intent classification (`IntentService`). Uses different labels from the intent detector used by semantic search and the copilot (`ai/intent_detector.py`) |
+
+### Health
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| `GET` | `/health`, `/health/live`, `/health/ready` | None | Health probes (see [Health checks](#5-health-checks)) |
+
+---
+
+## Authentication
+
+Authentication uses JWT bearer tokens (`HS256` by default, signed with
+`JWT_SECRET`, valid for `JWT_EXPIRE_MINUTES`).
+
+1. `POST /api/auth/signup` with `{"email", "password" (8–128 chars), "full_name" (optional)}`,
+   or `POST /api/auth/login` with `{"email", "password"}`.
+2. Both return `{"access_token": "...", "token_type": "bearer"}`.
+3. Send the token on protected requests:
+
+```bash
+curl -H "Authorization: Bearer <access_token>" http://localhost:8000/api/auth/me
+```
+
+Only `GET /api/auth/me` and `PUT /api/auth/profile` require a token.
+Authentication is not required for any other endpoint, including
+`POST /api/intent/event`. Personalisation is keyed by a client-supplied
+`session_id`, not by the logged-in user. Passwords are hashed with `bcrypt`
+(`utils/security.py`).
+
+---
+
+## Architecture
+
+### Two catalogues
+
+The backend reads two separate product collections that do not share IDs:
+
+| Collection | Contents | Loaded by | Used by |
+|---|---|---|---|
+| `catalog_products` | H&M catalogue, 105,542 articles (no price or image fields) | `database/import_hm_catalog.py` | `/api/semantic-search` and the copilot, through the FAISS index built by `create_hm_embeddings.py` |
+| `products` | 12 demo products `p-001`–`p-012` with price, rating and images | `database/seed.py` | `/api/products`, `/api/recommend`, `/api/stylist`, `/api/budget`, `/api/seasonal`, `/api/visual-search`, legacy `/api/search` |
+
+Other collections: `users` (accounts) and `session_events` (behaviour events,
+30-day TTL index created at startup by `services/session_intent_service.py`).
+
+### Request flow
+
+- Route handlers live in `api/v1/` and `routes/`; both are mounted under `/api`
+  in `main.py`. The split is historical; there is no behavioural difference.
+- `search.py` loads the sentence-transformer model (`all-MiniLM-L6-v2`) and the
+  FAISS index once at startup, off the event loop.
+- Semantic search reranks FAISS results with `services/semantic_reranker.py`
+  (v1, default) or `services/semantic_reranker_v2.py` (v2), chosen by
+  `SEARCH_RERANK_VERSION`.
+- Session personalisation: `/api/intent/event` records events;
+  `/api/recommend`, `/api/semantic-search` and the copilot read the aggregated
+  session intent.
+
+### External network calls
+
+- Hugging Face: the embedding model (at startup, only when the index files exist) and CLIP
+  (`openai/clip-vit-base-patch32`, on the first visual search) are downloaded
+  if not already cached.
+- `api.frankfurter.dev`: exchange rates, fetched by `/api/recommend` when
+  `currency` is not `USD`, and by the copilot when it handles a budget request.
+- `/api/visual-search` fetches product image URLs over HTTP to compare them.
 
 ---
 
@@ -157,32 +270,43 @@ All routes are prefixed with `/api` to match the Vite dev proxy and frontend `re
 
 ```
 backend/
-├── main.py               # FastAPI app factory
-├── config.py             # Pydantic-settings (reads .env)
-├── dependencies.py       # DI: get_db, JWT auth guards
-├── api/v1/               # Route handlers (thin controllers)
-│   ├── products.py
-│   ├── search.py
+├── main.py                   # FastAPI app: CORS, routers, health probes, lifespan
+├── config.py                 # Pydantic-settings (reads .env)
+├── dependencies.py           # DI: get_db, JWT auth guards
+├── search.py                 # Semantic search engine: model + FAISS index loading
+├── create_hm_embeddings.py   # Builds the FAISS index from catalog_products
+├── api/v1/                   # Route handlers
+│   ├── auth.py
+│   ├── budget_optimizer.py
 │   ├── intent.py
+│   ├── products.py
 │   ├── recommend.py
-│   └── auth.py
-├── services/             # Business logic
-│   ├── product_service.py
-│   ├── search_service.py
-│   ├── intent_service.py
-│   └── recommendation_service.py
-├── models/               # Pydantic schemas & DB models
+│   └── search.py             # legacy keyword search
+├── routes/                   # Route handlers (mounted under /api like api/v1)
+│   ├── copilot.py
+│   ├── seasonal.py
+│   ├── semantic_search.py
+│   ├── stylist.py
+│   └── visual_search.py
+├── ai/                       # Copilot, intent detector, recommendation engine
+├── services/                 # Business logic: products, recommendations,
+│                             # budget, exchange rates, session intent,
+│                             # query parsing, reranking (v1/v2), taxonomy,
+│                             # catalogue scope/vocabulary, legacy search/intent
+├── models/                   # Pydantic schemas
 │   ├── product.py
 │   ├── user.py
 │   └── schemas.py
-├── database/             # MongoDB connection + seed
+├── database/                 # MongoDB connection, H&M import, demo seed
 │   ├── connection.py
+│   ├── import_hm_catalog.py
 │   └── seed.py
-├── utils/                # JWT, security
-│   ├── jwt.py
-│   └── security.py
-├── agents/               # Placeholder — future AI agents
-└── embeddings/           # Placeholder — future embedding models
+├── utils/                    # JWT, password hashing, product response shaping
+├── eval/                     # Offline search-relevance evaluation
+├── scripts/                  # Read-only diagnostics and manual scripts
+├── tests/                    # pytest suite
+├── agents/                   # Empty placeholder package (not imported)
+└── embeddings/               # Empty placeholder package (not imported)
 ```
 
 ---
@@ -196,9 +320,18 @@ backend/
 | `JWT_SECRET` | dev placeholder | ≥32 chars; required outside development |
 | `JWT_ALGORITHM` | `HS256` | JWT algorithm |
 | `JWT_EXPIRE_MINUTES` | `1440` | Token lifetime (24h) |
-| `APP_ENV` | `development` | `development`/`test` allow dev defaults; anything else enforces a strong `JWT_SECRET` |
-| `ALLOWED_ORIGINS` | localhost dev ports | Comma-separated CORS origins |
+| `APP_ENV` | `development` | `development`, `dev`, `local` and `test` allow dev defaults; anything else enforces a strong `JWT_SECRET` and forbids `*` in `ALLOWED_ORIGINS` |
+| `ALLOWED_ORIGINS` | localhost dev ports | Comma-separated CORS origins (a JSON list is also accepted). Default: `http://localhost:8080`, `http://127.0.0.1:8080`, `http://localhost:5173`, `http://127.0.0.1:5173`, `http://localhost:3000`, `http://127.0.0.1:3000`, `http://localhost:8000`, `http://127.0.0.1:8000` |
 | `SEARCH_RERANK_VERSION` | `v1` | Semantic-search reranker: `v1` (baseline) or `v2` (S1 category vocabulary + S2 diversity backfill). Responses in v2 mode include `"rerank_version": "v2"` |
 | `SEARCH_V2_KIDS_DOWNRANK` | `false` | v2 only (S4): children's products get a soft 0.10 score penalty for queries that aren't about children. Nothing is removed |
 | `SEARCH_V2_ATTRIBUTE_BOOST` | `false` | v2 only (S3-lite): +0.25 for products whose name/description matches a pattern the query names (floral, striped, check, …), only when a category is detected; `navy` matches Dark Blue |
 | `SEARCH_V2_OUT_OF_CATALOG` | `false` | v2 only (S5 hard tier): a query with no fashion category, no catalogue product-type/accessory phrase and an explicit unsupported-domain phrase (laptop, sofa, …) skips retrieval and returns `products: []`, `out_of_catalog: true`, `ooc_reason: "unsupported_domain:<domain>"` |
+
+---
+
+## Deployment
+
+This repository contains no deployment configuration for the backend. Outside
+development, set `APP_ENV` to a non-development value (for example
+`production`): the API then refuses to start with a placeholder or short
+`JWT_SECRET`, or with `*` in `ALLOWED_ORIGINS`.
