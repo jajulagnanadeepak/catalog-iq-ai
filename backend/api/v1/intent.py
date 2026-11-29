@@ -23,6 +23,7 @@ _service = IntentService()
 @router.post(
     "",
     summary="Classify user query intent",
+    deprecated=True,
 )
 async def classify_intent(
     payload: IntentPayload,

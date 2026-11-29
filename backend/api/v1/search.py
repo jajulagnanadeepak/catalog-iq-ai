@@ -9,11 +9,14 @@ router = APIRouter(prefix="/search", tags=["Search"])
 
 @router.post(
     "",
-    summary="Semantic product search",
+    summary="Legacy keyword product search",
+    deprecated=True,
     description=(
-        "Search the product catalog by natural language query. "
-        "Returns ranked results with an interpretation string and per-item match scores. "
-        "Phase 3 will replace keyword scoring with vector embeddings."
+        "Deprecated legacy endpoint. Keyword search over the demo `products` collection: "
+        "documents are scored by query-token overlap with name, brand, category, tags and "
+        "description, with optional category, price and rating filters, sorting and pagination. "
+        "Returns items with an interpretation string and per-item match scores. "
+        "Use POST /api/semantic-search for semantic search."
     ),
 )
 async def search_products(
