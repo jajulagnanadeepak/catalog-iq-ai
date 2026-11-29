@@ -304,9 +304,7 @@ backend/
 ├── utils/                    # JWT, password hashing, product response shaping
 ├── eval/                     # Offline search-relevance evaluation
 ├── scripts/                  # Read-only diagnostics and manual scripts
-├── tests/                    # pytest suite
-├── agents/                   # Empty placeholder package (not imported)
-└── embeddings/               # Empty placeholder package (not imported)
+└── tests/                    # pytest suite
 ```
 
 ---
