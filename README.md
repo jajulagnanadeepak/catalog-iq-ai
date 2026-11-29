@@ -4,22 +4,21 @@
 
 CatalogIQ AI is an AI-powered e-commerce platform that delivers personalized product discovery by understanding **user intent**, **semantic meaning**, and **shopping behavior** instead of relying only on keyword matching or purchase history.
 
-The platform combines **semantic search**, **recommendation intelligence**, and **AI-assisted shopping** to provide relevant, explainable, and personalized recommendations in real time.
+The platform combines **semantic search**, **recommendation intelligence**, and **AI-assisted shopping** to provide relevant, explainable recommendations.
 
 ---
 
 # Features
 
-* 🔍 Semantic Search using Sentence Transformers
-* 🧠 Multi-Intent Detection Engine
-* 🎯 Personalized Recommendation Engine
+* 🔍 Semantic Search using Sentence Transformers and FAISS
+* 🧠 Intent Detection and session-based behavior tracking
+* 🎯 Personalized, currency-aware Recommendations
 * 🤖 AI Shopping Copilot
 * 👔 AI Stylist
 * 💰 Budget Optimizer
-* 🌦️ Seasonal Intelligence
-* 🖼️ Visual Search
-* 🛒 Complete the Look Recommendations
-* 📈 Explainable AI Recommendations
+* 🌦️ Seasonal Recommendations
+* 🖼️ Visual Search (CLIP image embeddings)
+* 📈 Explainable Recommendations (each recommendation carries a reason)
 
 ---
 
@@ -28,18 +27,18 @@ The platform combines **semantic search**, **recommendation intelligence**, and 
 ## Frontend
 
 * React
-* Vite
 * TypeScript
+* TanStack Start and TanStack Router (file-based routing)
+* TanStack Query
+* Vite
 * Tailwind CSS
 * shadcn/ui
-* React Router
-* TanStack Query
 * Axios
 
 ## Backend
 
 * FastAPI
-* Python
+* Python 3.11
 * Pydantic
 
 ## Database
@@ -50,8 +49,8 @@ The platform combines **semantic search**, **recommendation intelligence**, and 
 
 * Sentence Transformers (all-MiniLM-L6-v2)
 * FAISS Vector Search
-* Cosine Similarity
-* Google Gemini (Reasoning & AI Assistant)
+* CLIP (openai/clip-vit-base-patch32) for visual search
+* Rule-based intent detection and reranking
 
 ---
 
@@ -60,29 +59,34 @@ The platform combines **semantic search**, **recommendation intelligence**, and 
 ```text
                         User
                           │
-                    React Frontend
-                          │
+          React Frontend (TanStack Start + Vite)
+                          │  /api
                    FastAPI Backend
                           │
-      ┌───────────────────┼────────────────────┐
-      │                   │                    │
-Intent Engine      Semantic Search      AI Copilot
-      │          (Sentence Transformers)       │
-      │                   │                    │
-      └─────────────── FAISS Vector Search ────┘
-                          │
-               Recommendation Engine
-                          │
-     ┌────────────┬──────────────┬──────────────┐
-     │            │              │              │
-AI Stylist  Budget Optimizer  Seasonal AI  Explainability
-                          │
-                    MongoDB Atlas
+      ┌──────────────┬────┴─────────┬──────────────┐
+      │              │              │              │
+Intent Detection  Semantic Search  AI Copilot   Visual Search
+ + Session Events (Sentence           │          (CLIP)
+      │           Transformers + FAISS)            │
+      └──────────────┴──────┬───────┴──────────────┘
+                            │
+       Recommendations · AI Stylist · Budget Optimizer · Seasonal
+                            │
+                      MongoDB Atlas
 ```
+
+Semantic search and the copilot use the H&M catalogue (`catalog_products`);
+product pages, recommendations, stylist, budget, seasonal and visual search use
+a small demo catalogue (`products`). See [backend/README.md](backend/README.md)
+for details.
 
 ---
 
-# Recommendation Workflow
+# Conceptual Recommendation Workflow
+
+This diagram shows the overall recommendation concept across the platform's
+features. It is **not** a description of any single endpoint: not every step or
+ranking factor shown is implemented in `/api/recommend`.
 
 ```text
 User Action
@@ -113,36 +117,80 @@ Explainability Engine
 Personalized Recommendations
 ```
 
+## What `/api/recommend` actually does
+
+`GET /api/recommend` ranks in-stock products from the demo `products`
+collection. It does not use embeddings, FAISS or season. Its score combines:
+
+* keyword match against the optional `query`
+* the session's primary category, when a `session_id` with recorded events is given
+* product rating and review count
+* fit within the optional `max_price` budget (converted from `INR`, `EUR` or `GBP` when needed)
+
+Each result includes a `reason` text and a `ranking_score`. Semantic search
+(Sentence Transformers + FAISS) is a separate endpoint, `/api/semantic-search`.
+See [backend/README.md](backend/README.md) for every endpoint.
+
 ---
 
 # Project Structure
 
 ```text
-CatalogIQ/
+catalog-iq-ai/
 │
-├── frontend/
-│   ├── components/
-│   ├── pages/
-│   ├── services/
-│   ├── hooks/
-│   ├── layouts/
-│   ├── assets/
-│   └── utils/
+├── src/                  # Frontend (TanStack Start)
+│   ├── routes/           # File-based routes (one page per file)
+│   ├── components/       # UI, layout and catalog components
+│   ├── lib/              # API client, services, store, utilities
+│   └── hooks/
 │
-├── backend/
-│   ├── api/
-│   ├── agents/
-│   ├── services/
-│   ├── models/
-│   ├── database/
-│   ├── embeddings/
-│   └── utils/
+├── backend/              # FastAPI backend (see backend/README.md)
+│   ├── api/v1/  routes/  # Route handlers
+│   ├── ai/               # Copilot, intent detector, recommendation engine
+│   ├── services/         # Business logic
+│   ├── models/  database/  utils/
+│   ├── eval/             # Search-relevance evaluation
+│   ├── scripts/          # Diagnostic scripts
+│   └── tests/
 │
-├── dataset/
-├── docs/
+├── public/
+├── articles.csv          # H&M catalogue source data
 └── README.md
 ```
 
+---
+
+# Getting Started
+
+## Backend
+
+See [backend/README.md](backend/README.md) for setup, data import, the search
+index, environment variables and the API reference. In short:
+
+```bash
+cd backend
+pip install -r requirements.txt -r requirements-dev.txt
+cp .env.example .env      # then edit MONGODB_URL, DATABASE_NAME, JWT_SECRET
+uvicorn main:app --reload --port 8000
+```
+
+## Frontend
+
+Install the dependencies in `package.json` with your package manager, then use
+its scripts:
+
+| Script | Command |
+|---|---|
+| `dev` | `vite dev` (development server) |
+| `build` | `vite build` |
+| `build:dev` | `vite build --mode development` |
+| `preview` | `vite preview` |
+| `lint` | `eslint .` |
+| `format` | `prettier --write .` |
+
+In development, Vite proxies `/api` to the backend at `http://127.0.0.1:8000`.
+
+---
 
 # Current Progress
 
@@ -154,10 +202,9 @@ CatalogIQ/
 * ✅ FAISS Vector Search
 
 ---
-TEAM NAME:CatalogIcons
-Project: CatalogIQ AI
-Category: Customer Experience & Personalization
-Hackathon: AI Build Hackathon 2026
 
-1. **Jajula Gnana Deepak** — **2300030263**
-2. **Kailash** — **2300031593**
+## Project Ownership
+
+**CatalogIQ AI** is an independently developed, real-world AI-powered product discovery and recommendation project.
+
+**Developer:** Jajula Gnana Deepak

@@ -2,7 +2,9 @@
 CatalogIQ AI — FastAPI application entry point.
 
 Starts the API server with:
-- CORS for Vite dev server (localhost:5173)
+- CORS for the origins in settings.allowed_origins (ALLOWED_ORIGINS; default
+  config.DEFAULT_ALLOWED_ORIGINS: http://localhost:<port> and
+  http://127.0.0.1:<port> for ports 8080, 5173, 3000 and 8000)
 - MongoDB Atlas connection lifecycle
 - Versioned router at /api
 - Swagger UI at /docs
