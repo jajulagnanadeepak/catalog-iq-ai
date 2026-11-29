@@ -207,8 +207,3 @@ export const PRODUCTS: Product[] = [
 ];
 
 export const CATEGORIES = ["Bags", "Footwear", "Outerwear", "Swimwear", "Tops", "Trousers"];
-export const BRANDS = Array.from(new Set(PRODUCTS.map((p) => p.brand))).sort();
-
-export function pick(ids: string[]): Product[] {
-  return ids.map((id) => PRODUCTS.find((p) => p.id === id)!).filter(Boolean);
-}

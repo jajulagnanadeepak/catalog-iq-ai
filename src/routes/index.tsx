@@ -8,15 +8,11 @@ import {
   Camera,
   Check,
   ChevronRight,
-  Layers3,
-  LineChart,
   MessageSquareText,
   Search,
   Shirt,
   Sparkles,
-  SlidersHorizontal,
   Wallet,
-  Zap,
 } from "lucide-react";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";

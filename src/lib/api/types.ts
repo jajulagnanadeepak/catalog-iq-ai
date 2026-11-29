@@ -50,16 +50,6 @@ export interface Recommendation {
   product: Product;
 }
 
-export interface IntentPayload {
-  query: string;
-}
-
-export interface IntentResult {
-  intent: string;
-  confidence: number;
-  entities: { label: string; value: string }[];
-}
-
 export interface StylistPayload {
   occasion: string;
   style: string;

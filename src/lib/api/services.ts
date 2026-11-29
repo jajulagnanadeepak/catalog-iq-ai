@@ -1,12 +1,10 @@
 import { apiClient, requestWithFallback } from "./client";
-import { PRODUCTS, pick } from "./mock";
+import { PRODUCTS } from "./mock";
 import type {
   BudgetPayload,
   BudgetResult,
   CopilotPayload,
   CopilotReply,
-  IntentPayload,
-  IntentResult,
   Paginated,
   Product,
   ProductQuery,
@@ -18,8 +16,6 @@ import type {
   StylistPayload,
   VisualSearchResult,
 } from "./types";
-
-type ApiProduct = Record<string, unknown>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -437,22 +433,6 @@ export function getRecommendations(limit = 6) {
         ranking_score: 0.72 + ((index * 4) % 25) / 100,
         product,
       })),
-  );
-}
-
-/** POST /intent */
-export function postIntent(payload: IntentPayload) {
-  return requestWithFallback<IntentResult>(
-    () => apiClient.post("/intent", payload),
-    () => ({
-      intent: "product_discovery",
-      confidence: 0.91,
-      entities: [
-        { label: "query", value: payload.query },
-        { label: "category", value: "Outerwear" },
-        { label: "budget", value: "under $300" },
-      ],
-    }),
   );
 }
 
