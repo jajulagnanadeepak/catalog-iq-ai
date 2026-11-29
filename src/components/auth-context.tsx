@@ -107,10 +107,11 @@ export function getUserInitials(user?: UserProfile | null): string {
   if (!user) return "?";
   if (user.full_name && user.full_name.trim().length > 0) {
     const parts = user.full_name.trim().split(/\s+/);
+    const [first = "", second = ""] = parts;
     if (parts.length >= 2) {
-      return (parts[0][0] + parts[1][0]).toUpperCase();
+      return (first.charAt(0) + second.charAt(0)).toUpperCase();
     }
-    return parts[0].slice(0, 2).toUpperCase();
+    return first.slice(0, 2).toUpperCase();
   }
   if (user.email) {
     return user.email.slice(0, 2).toUpperCase();

@@ -95,7 +95,8 @@ function Landing() {
   const [selectedCategory, setSelectedCategory] = useState<(typeof CATEGORIES)[number]>("All");
 
   const currentPreset = DISCOVERY_PRESETS[activePresetIndex];
-  const matchedProduct = PRODUCTS.find((p) => p.id === currentPreset.productId) ?? PRODUCTS[0];
+  const matchedProduct = PRODUCTS.find((p) => p.id === currentPreset?.productId) ?? PRODUCTS[0];
+  if (!currentPreset || !matchedProduct) return null;
 
   const filteredProducts =
     selectedCategory === "All"

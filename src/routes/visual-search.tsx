@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { ProductCard } from "@/components/catalog/product-card";
 import { ProductGridSkeleton } from "@/components/catalog/skeletons";
 import { postVisualSearch } from "@/lib/api/services";
+import type { Product } from "@/lib/api/types";
 
 export const Route = createFileRoute("/visual-search")({
   head: () => ({
