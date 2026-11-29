@@ -68,18 +68,6 @@ class UpdateProfileRequest(BaseModel):
 
 
 
-# ── Product query schemas ────────────────────────────────────────────────────
-
-class ProductQuery(BaseModel):
-    page: int = 1
-    page_size: int = 8
-    category: Optional[str] = None
-    min_price: Optional[float] = None
-    max_price: Optional[float] = None
-    min_rating: Optional[float] = None
-    sort: Optional[str] = None  # "relevance" | "price-asc" | "price-desc" | "rating"
-
-
 # ── Search schemas ───────────────────────────────────────────────────────────
 
 class SearchPayload(BaseModel):
@@ -91,11 +79,6 @@ class SearchPayload(BaseModel):
     max_price: Optional[float] = None
     min_rating: Optional[float] = None
     sort: Optional[str] = None
-
-
-class SearchMatch(BaseModel):
-    product_id: str
-    score: float
 
 
 # ── Intent schemas ───────────────────────────────────────────────────────────
