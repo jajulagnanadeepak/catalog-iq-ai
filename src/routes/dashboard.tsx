@@ -17,7 +17,6 @@ import { RecommendationCard } from "@/components/catalog/recommendation-card";
 import { ProductCard } from "@/components/catalog/product-card";
 import { ListSkeleton, ProductGridSkeleton } from "@/components/catalog/skeletons";
 import { getProducts, getRecommendations } from "@/lib/api/services";
-import type { Recommendation } from "@/lib/api/types";
 
 export const Route = createFileRoute("/dashboard")({
   head: () => ({
@@ -148,18 +147,8 @@ function DashboardPage() {
             <ListSkeleton rows={4} />
           ) : (
             <div className="space-y-3">
-              {(Array.isArray(recs.data)
-                ? recs.data
-                : Array.isArray(
-                      (recs.data as { recommendations?: unknown[] } | undefined)?.recommendations,
-                    )
-                  ? (recs.data as { recommendations: unknown[] }).recommendations
-                  : []
-              ).map((r) => (
-                <RecommendationCard
-                  key={(r as { id: string }).id}
-                  recommendation={r as Recommendation}
-                />
+              {(recs.data ?? []).map((r) => (
+                <RecommendationCard key={r.id} recommendation={r} />
               ))}
             </div>
           )}

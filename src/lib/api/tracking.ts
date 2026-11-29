@@ -18,7 +18,7 @@ export function getShoppingSessionId(): string {
 
 export async function trackShoppingEvent(
   eventType: ShoppingEventType,
-  product: { id: string; category?: string },
+  product: { id: string; category?: string | undefined },
 ): Promise<void> {
   const payload = {
     session_id: getShoppingSessionId(),
