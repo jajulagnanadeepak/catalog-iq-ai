@@ -1,0 +1,176 @@
+# CatalogIQ AI — Project Progress
+
+Living status document. The prioritised backlog lives in
+[`MASTER_ROADMAP.md`](MASTER_ROADMAP.md); this file records what has been
+done, what is in progress, results, decisions and risks. Historical detail for
+Phase 1 is in `PHASE1_PLAN.md` and `backend/eval/BASELINE.md`.
+
+**Last updated:** 2026-11-30 · **`main`:** `60e2824` · **Tests:** 833 backend passing on `main`; 942 in the uncommitted WS-B2 working tree
+
+---
+
+## 1. Current state
+
+| | |
+|---|---|
+| Branch | `main`, in sync with `origin/main` (cached ref; no fetch performed during the audit) |
+| HEAD | `60e282494f382ba2e9a6d9d221fa1fd7334f15fd` — Merge PR #42 (WS-E3.36-S8) |
+| Working tree | Clean at audit start. Now holds uncommitted, unstaged changes: the audit docs (`MASTER_ROADMAP.md`, `PROJECT_PROGRESS.md`) and WS-B2 (7 modified backend files, 3 new files) |
+| Deployment | Not publicly deployed (owner-confirmed 2026-11-30) |
+| Current workstream | **WS-B2** — API input bounds & log hygiene: implementation approved after diff review; awaiting staging approval (uncommitted) |
+| Next workstream | WS-E4 (CI), pending the npm-vs-bun decision |
+
+## 2. Verification results (2026-11-30, `main` @ `60e2824`)
+
+| Check | Command | Result |
+|---|---|---|
+| Backend tests | `backend/.venv-p1` (Python 3.11.9): `pytest -q tests` | **833 passed**, 1 warning (pytest-asyncio/anyio deprecation notice), 62 s |
+| Frontend types | `npx tsc --noEmit` | 0 errors |
+| Frontend lint | `npx eslint .` | 0 errors, 10 warnings (`react-refresh/only-export-components`) |
+| Frontend build | not run during the audit | — |
+| Frontend tests | none exist | — |
+| CI | none exists | — |
+| Dependency audit | not run (no `pip-audit` installed; no network calls made) | Advisories listed in MASTER_ROADMAP S-03 need confirmation |
+
+Ad-hoc verifications performed during the audit (no code changed):
+- `{"budget": Infinity}` passes `BudgetPayload` validation and fails JSON serialisation → HTTP 500 (MASTER_ROADMAP F-04).
+- `IntentDetector`: `"white trainers"` → `seasonal_search`, `"knitwear jumper"` / `"swimwear"` → `styling`, `"bestseller dress"` → `recommendation` (F-05).
+
+## 3. Completed workstreams
+
+All merged into `main` through pull requests; each PR was validated locally before merge.
+
+| Workstream | Summary | PR(s) | Key commit |
+|---|---|---|---|
+| Initial audit | Production-readiness audit and Phase 1 roadmap (`CATALOGIQ_*.md`) | — | `e34bb99` |
+| WS-A | Reproducible backend: UTF-8 requirements, pinned ML deps, safe config, lifespan loading, `/health/live` + `/health/ready` | #1 | `c10ee67` |
+| WS-F | Search-quality eval harness; v2 reranker with S1, S2, S3-lite, S4, S5 behind flags (default off). NDCG@10 0.622 → 0.874 offline | #1 | merge `2d52823` |
+| WS-B (partial) | Passlib removed, direct bcrypt 5, existing hashes preserved, 72-byte limit | #2 | `daa4f19` |
+| S10 | Recommendation intent returned 0 results — fixed (nested search results) | #3 | `252f1b2` |
+| Docs | Phase 1 stabilisation status | #4 | `f7000b0` |
+| WS-E1 | Pytest collection made safe | #5 | `123326b` |
+| WS-E2 / E2b | Tests moved to `backend/tests/`; diagnostics to `backend/scripts/` | #6, #7 | `7ab4f1a`, `9fd3230` |
+| WS-E3 (data safety) | Dry-run defaults and explicit destructive flags for seed, H&M import and embedding build | #8–#10, #13 | `3829b16`, `b3902f8`, `72ee506`, `1d2d086` |
+| WS-E3 (retirements) | Legacy embeddings, currency migration, image patch, inspection, verification, intent, root seed, catalogue/trousers diagnostics, backups, root seasonal route retired with retirement tests | #11, #12, #14–#24 | various |
+| WS-E3 (coverage) | ProductService, BudgetService, service, route, taxonomy and recommendation tests | #25, #26, #28, #29 | various |
+| WS-E3 (dead code) | Unused modules, schemas, placeholder packages, dead recommendation code, unused frontend code removed | #27, #32–#35 | various |
+| WS-E3 (consolidation) | Product and stylist helpers consolidated | #30 | `810d7a5` |
+| WS-E3.29 | Repository documentation refresh | #31 | `ee4503e` |
+| WS-E3.34 | Backend excluded from ESLint scope | #36 | `bb67fe2` |
+| WS-E3.35 | Frontend TypeScript diagnostics resolved | #37 | `6f36e5b` |
+| WS-E3.36 | Legacy `/api/search` and `/api/intent` deprecation notice | #38 | `3b61ea7` |
+| WS-E3.36-S2 | Deprecation headers and log line for `/api/search` | #39 | `9c23f05` |
+| WS-E3.36-S5 | Owner retirement decision recorded | #40 | `d10fa11` |
+| WS-E3.36-S6 | Legacy keyword search `POST /api/search` retired | #41 | `86c4bab` |
+| **WS-E3.36-S8** | **Legacy `POST /api/intent` retired** (see below) | **#42** | merge `60e2824` |
+
+### WS-E3.36-S8 — Retire legacy `POST /api/intent` ✅
+
+- Retired legacy `POST /api/intent` (now `404 Not Found`; no compatible successor, documented in `backend/README.md`).
+- Preserved `POST /api/intent/event`.
+- Preserved semantic search and `IntentDetector` (`ai/intent_detector.py`, used internally by `/api/semantic-search` and the copilot).
+- PR #42 merged; merge commit `60e282494f382ba2e9a6d9d221fa1fd7334f15fd`.
+- Post-merge verification: **833 backend tests passing** (re-confirmed during this audit).
+
+### WS-AUDIT-1 — Full project audit and master roadmap ✅ (accepted by the owner 2026-11-30; documents not yet committed)
+
+- Established repository state (matches the expected S8 baseline exactly).
+- Audited architecture, backend, frontend, AI/search, security, database, testing, DevOps and documentation.
+- Created `MASTER_ROADMAP.md` (findings F/S/P/T/DOC, workstreams, tasks with acceptance criteria) and this file.
+- No source code changed. No git operations other than read-only inspection (`status`, `log`, `rev-parse`, `ls-files`, `cat-file`, `count-objects`).
+
+### WS-B2 — API input bounds & log hygiene 🔄 (implementation approved; awaiting staging approval; not committed)
+
+Approved by the owner on 2026-11-30 with conditions (no silent truncation, 422 for invalid input, no DB, frontend or other contract changes).
+
+| Endpoint | Field | Limit | Before |
+|---|---|---|---|
+| `POST /api/semantic-search` | `query` | 1–2000 chars | min 1, no max |
+| | `session_id` | ≤ 128 chars (`""` and `null` still accepted) | unbounded |
+| `GET /api/recommend` | `query` | ≤ 2000 chars | unbounded |
+| | `category` | ≤ 100 chars | unbounded |
+| | `session_id` | ≤ 128 chars | unbounded |
+| | `max_price` | ≥ 0 and finite | `inf` → 500 |
+| `POST /api/stylist` | `occasion`, `style`, `bodyType` | ≤ 100 chars | unbounded |
+| | `notes` | ≤ 2000 chars | unbounded |
+| | `budget` | > 0 and finite, no upper cap | `Infinity` accepted; `NaN`/`-Infinity` → 500 |
+| `POST /api/budget` | `budget` | > 0 and finite, no upper cap | `Infinity`/`NaN`/`-Infinity` → 500 |
+| | `categories` | ≤ 20 items, each ≤ 100 chars | unbounded |
+| | `priority` | unchanged (invalid value → 400) | — |
+
+- **Revised before implementation:** the proposed 500-char search query limit became 2000 (to match the copilot's existing `message` limit, so the same text is never accepted by one endpoint and rejected by another). The proposed 1,000,000 budget cap was dropped, because the frontend's free-text budget inputs could reach any cap; only non-finite values are rejected. `priority` was left as it is, so it keeps its existing 400 response.
+- **Consistent 422s:** a new app-level validation handler (`utils/validation_errors.py`) returns FastAPI's default 422 body, byte for byte, except that non-finite numbers in the echoed `input` become `"Infinity"`, `"-Infinity"` or `"NaN"`. Without it, rejecting `NaN` still produced a 500.
+- **Logging:** the `print()` calls in `routes/stylist.py`, `services/exchange_rate_service.py` and `database/connection.py` now go through `logging` (`catalogiq.stylist`, `catalogiq.exchange_rates`, `catalogiq.database`). The stylist no longer logs the request or product details, only a count at DEBUG level.
+- **Tests:** `tests/test_ws_b2_input_bounds.py` and `tests/test_ws_b2_logging.py` add 109 tests (95 in the first pass, plus 14 stylist pass-through tests the owner requested in review: each of `occasion`, `style`, `bodyType` and `notes` is accepted at its limit and reaches the handler unchanged, including leading and trailing spaces and a non-ASCII character; one past the limit returns 422 with no database query and no scoring; non-finite budgets are rejected before processing). Full suite: **942 passed**. `tsc` and ESLint are unchanged from the baseline (0 errors, 10 warnings).
+- **Final validation (2026-11-30, re-run at the start of the execution mission):** 942 passed (WS-B2 files: 109), OpenAPI generates (17 paths, new limits present), `tsc` 0 errors, ESLint 0 errors / 10 warnings, `vite build` succeeds (output in git-ignored `.output/`), `git diff --check` clean. Source diff unchanged since the owner's review (SHA-256 `f48c1d87…ad552`).
+
+## 4. Pending workstreams
+
+| WS | Name | Priority | Status |
+|---|---|---|---|
+| WS-B2 | API input bounds & log hygiene | P1 | Implementation approved, awaiting staging (see §3) |
+| WS-E4 | Continuous integration | P1 | Not started (needs npm-vs-bun decision) |
+| WS-D | Frontend data honesty | P0 | Not started (D-2, D-3 need approval) |
+| WS-G | Visual search performance & safety | P1 | Not started |
+| WS-B4 | Auth hardening & dependency upgrades | P1 | Not started |
+| WS-B3 | Abuse protection | P1 | Not started |
+| WS-H | Search & intent correctness | P2 | Not started |
+| WS-C | Unified catalogue | P2 | Not started (high risk, owner decisions) |
+| WS-I | Backend structure & tech debt | P2 | Not started |
+| WS-J | Observability & deployment readiness | P2 | Not started |
+| WS-K | Frontend quality & tests | P2 | Not started |
+| WS-L | Documentation consolidation | P2 | Not started |
+| WS-M | Commerce & AI features | P3 | Not started |
+
+## 5. Known issues
+
+Carried forward from Phase 1 (`backend/eval/BASELINE.md` §7.5) and still open:
+- Recommendation result quality not evaluated against the live backend (S10 validated with fakes only).
+- Copilot uses the v1 reranker (roadmap H-3).
+- Inherited gender-inference substring defect; retrieval gaps reranking cannot fix; hand-written S5 vocabulary; evaluation-set limitations.
+- Deferred: S5b, S6–S8 search work, S9 (frontend display of `out_of_catalog`).
+
+New from this audit (details and IDs in MASTER_ROADMAP §4):
+- **F-01** product page shows the wrong product for unknown IDs. **F-02** silent mock fallback. **F-03** fabricated dashboard metrics.
+- **F-04** non-finite budget → 500: fixed by WS-B2 in the working tree, still open on `main` until merged. **F-05** intent substring misclassification. **F-06** recommendation branch ignores `top_k`.
+- **S-01…S-13** security findings, notably no rate limiting, unbounded inputs, dependency advisories, no unique email index.
+- **P-01** visual search blocks the event loop.
+
+## 6. Decisions log
+
+| Date | Decision | By |
+|---|---|---|
+| 2026-11-27 | Phase 1 conditions: additive DB changes only, dry-run first, Python 3.11, keep frontend toolchain, synthetic prices dev-only, H&M demo-only, no real payments | Owner |
+| 2026-11-27 | All search v2 flags default off | Owner |
+| 2026-11-28 | Replace Passlib with direct bcrypt; keep existing hashes | Owner |
+| 2026-11-30 | Backend recorded as not publicly deployed | Owner |
+| 2026-11-30 | Retire `POST /api/search` and `POST /api/intent`, accepting residual risk of unknown external consumers | Owner |
+| 2026-11-30 | Keep earlier review documents as history; `MASTER_ROADMAP.md` becomes the single backlog | Audit (proposed) |
+| 2026-11-30 | WS-B2 approved with conditions; limits revised (query 2000, no budget cap, priority unchanged) to avoid rejecting legitimate frontend input | Owner / implementation |
+| 2026-11-30 | WS-B2 diff review accepted. Stylist pass-through tests added on request. Standalone scripts (`check_*`, `create_hm_embeddings`) losing the "MongoDB connected" line is accepted; no logging setup added to scripts | Owner |
+| 2026-11-30 | Execution mission issued. Workstream order set by the owner: WS-B2 → WS-D → WS-E4 → WS-G → WS-B4 → WS-B3 → WS-H → WS-K → WS-I → WS-L → WS-C → WS-J → WS-M. Git checkpoints stay under the owner's explicit control for every step | Owner |
+| 2026-11-30 | Continue Phase 1 workstream IDs (WS-B/C/D/E) for unfinished planned work; new workstreams start at WS-G | Audit (proposed) |
+
+## 7. Open questions for the owner
+
+1. **Package manager:** npm or bun? (blocks WS-E4 and WS-K; both lockfiles are present.)
+2. **Mock fallback:** approve D-2 (pages show errors when the backend is down unless `VITE_USE_MOCKS=true`)?
+3. ~~**Input limits:** approve the B2-1 limits?~~ Answered 2026-11-30: approved with conditions (see §3 and §6).
+4. **Search v2 default (H-4):** ready to review promoting v2 + flags to default?
+
+## 8. Risks
+
+| Risk | Likelihood | Mitigation |
+|---|---|---|
+| Lovable sync conflicts on frontend files | Medium | Small, single-purpose PRs; keep `main` working (AGENTS.md) |
+| Framework upgrade (B4-1) breaks behaviour | Medium | Do it after CI exists; full suite plus token-compatibility test |
+| Unique email index fails on existing duplicates | Low–Med | Read-only duplicate report first; never merge or delete accounts |
+| Tightened validation rejects a real client | Low | Generous limits; check frontend payloads before merging |
+| Dependency advisories are real but unconfirmed | Medium | Run `pip-audit` in WS-E4/B4 before acting |
+| No CI: regressions depend on manual runs | High until WS-E4 | Run `pytest -q tests` from `backend/` before every PR |
+
+## 9. Next tasks
+
+1. **WS-B2:** implementation and diff review are approved; next is the owner's staging approval. Then, with approval at each step: Stage → Review staged diff → Branch → Commit → Push → PR → Review → Merge → Post-merge verification.
+2. Owner answers the remaining §7 questions (package manager, mock fallback, search v2 default).
+3. After WS-B2 is merged and verified: **WS-D** (frontend correctness), then WS-E4, following the owner's order in §6.

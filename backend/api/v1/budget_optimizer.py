@@ -1,4 +1,6 @@
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from pydantic import BaseModel, Field
@@ -8,10 +10,19 @@ from utils.product_response import shape_product_document
 
 router = APIRouter(prefix="/budget", tags=["Budget Optimizer"])
 
+# WS-B2 input bounds. The frontend offers 6 categories; MAX_CATEGORY_LENGTH
+# matches POST /api/intent/event.
+MAX_CATEGORIES = 20
+MAX_CATEGORY_LENGTH = 100
+
 
 class BudgetPayload(BaseModel):
-    budget: float = Field(gt=0)
-    categories: list[str] = Field(default_factory=list)
+    # allow_inf_nan=False: Infinity/NaN are rejected with 422 instead of
+    # reaching the optimiser (each used to end in a 500).
+    budget: float = Field(gt=0, allow_inf_nan=False)
+    categories: list[Annotated[str, Field(max_length=MAX_CATEGORY_LENGTH)]] = Field(
+        default_factory=list, max_length=MAX_CATEGORIES
+    )
     priority: str = "balanced"
 
 

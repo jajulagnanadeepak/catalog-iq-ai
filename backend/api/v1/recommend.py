@@ -14,6 +14,12 @@ router = APIRouter(prefix="/recommend", tags=["Recommendations"])
 
 SUPPORTED_CURRENCIES = ExchangeRateService.SUPPORTED_CURRENCIES
 
+# WS-B2 input bounds, matching POST /api/semantic-search (query, session_id)
+# and POST /api/intent/event (category, session_id).
+MAX_QUERY_LENGTH = 2000
+MAX_CATEGORY_LENGTH = 100
+MAX_SESSION_ID_LENGTH = 128
+
 
 @router.get(
     "",
@@ -22,11 +28,11 @@ SUPPORTED_CURRENCIES = ExchangeRateService.SUPPORTED_CURRENCIES
 )
 async def get_recommendations(
     limit: int = Query(6, ge=1, le=20),
-    query: Optional[str] = Query(None),
-    max_price: Optional[float] = Query(None, ge=0),
+    query: Optional[str] = Query(None, max_length=MAX_QUERY_LENGTH),
+    max_price: Optional[float] = Query(None, ge=0, allow_inf_nan=False),
     currency: str = Query("USD"),
-    category: Optional[str] = Query(None),
-    session_id: Optional[str] = Query(None),
+    category: Optional[str] = Query(None, max_length=MAX_CATEGORY_LENGTH),
+    session_id: Optional[str] = Query(None, max_length=MAX_SESSION_ID_LENGTH),
     db: AsyncIOMotorDatabase = Depends(get_db),
 ):
     currency = currency.upper().strip()

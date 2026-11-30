@@ -16,6 +16,7 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -27,6 +28,7 @@ from search import (
     load_search_engine,
 )
 from services.session_intent_service import session_intent_service
+from utils.validation_errors import request_validation_exception_handler
 
 from api.v1 import (
     products,
@@ -108,6 +110,12 @@ def create_app() -> FastAPI:
     app.include_router(copilot.router, prefix=PREFIX)
 
     # ---------------- ERRORS ----------------
+
+    # Same 422 body as FastAPI's default, but non-finite numbers in the echoed
+    # input (Infinity, NaN) no longer turn the 422 into a 500.
+    app.add_exception_handler(
+        RequestValidationError, request_validation_exception_handler
+    )
 
     @app.exception_handler(SearchUnavailableError)
     async def search_unavailable_handler(
