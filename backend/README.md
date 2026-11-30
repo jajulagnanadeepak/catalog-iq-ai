@@ -195,31 +195,27 @@ These stay available for compatibility. The frontend does not call them.
 
 | Method | Path | Auth | Reads | Description |
 |---|---|---|---|---|
-| `POST` | `/api/search` | None | `products` | **Deprecated.** Legacy keyword search over the 12 demo products (token overlap scoring, up to 500 documents loaded per request); not semantic. Responses carry `Deprecation` and `Link` headers. Replacement: `POST /api/semantic-search` (not a drop-in, see [Deprecation of `POST /api/search`](#deprecation-of-post-apisearch)) |
 | `POST` | `/api/intent` | None | — | Rule-based intent classification (`IntentService`). Uses different labels from the intent detector used by semantic search and the copilot (`ai/intent_detector.py`) |
 
-### Deprecation of `POST /api/search`
+### Retired: `POST /api/search`
 
-`POST /api/search` is deprecated (since 2026-11-29 UTC) and will be removed.
-**No removal date has been announced yet.** It keeps working unchanged until
-then.
+`POST /api/search`, the legacy keyword search over the demo `products`
+collection, was deprecated on 2026-11-29 UTC and has been **retired**.
+Requests to it now return `404 Not Found`. Use `POST /api/semantic-search`
+instead.
 
-- **Headers.** Successful, `HTTPException` and `422` responses include
-  `Deprecation: @1795988368` (RFC 9745, the deprecation date) and
-  `Link: </api/semantic-search>; rel="successor-version"`. A `Sunset` header
-  (RFC 8594) will be added only once a removal date is approved.
-- **Usage monitoring.** Each call writes one line to the
-  `catalogiq.deprecation` logger: event `deprecated_endpoint_called`, method,
-  path and status code only. No request body, search query, query string,
-  headers, client IP or User-Agent is logged.
-- **Timeline.** No production observation period applies: the backend is not
-  publicly deployed, so the observation criteria are replaced by a recorded
-  owner decision (see [Retirement decision](#retirement-decision)). Removal
-  still requires separate approval, and no removal date has been set.
+While deprecated, its responses carried `Deprecation: @1795988368` and
+`Link: </api/semantic-search>; rel="successor-version"` headers, and each call
+wrote one `deprecated_endpoint_called` line to the `catalogiq.deprecation`
+logger. Both were removed with the endpoint. No production observation period
+applied (see [Retirement decision](#retirement-decision)).
+
+The migration notes and the retirement decision below are kept as historical
+and rollback documentation.
 
 **Migrating to `POST /api/semantic-search`.** It is not a drop-in replacement:
 
-| | `POST /api/search` (legacy) | `POST /api/semantic-search` |
+| | `POST /api/search` (retired) | `POST /api/semantic-search` |
 |---|---|---|
 | Request | `query` (required), `page`, `page_size`, `category`, `min_price`, `max_price`, `min_rating`, `sort` | `query` (min 1 char), `top_k` (1–50, default 10), optional `session_id` |
 | Filtering | Category, price and rating applied by the server | No filter fields; filter the returned products on the client |
@@ -242,9 +238,11 @@ Recorded on 2026-11-30 by the project owner.
   deployment, deployment verification, production telemetry, the 30-day
   observation period and the usage review do not apply. They are replaced by
   this owner decision. The deprecation headers and the `catalogiq.deprecation`
-  log line remain in place.
+  log line stayed in place until the endpoint was retired.
+- **Retirement.** The endpoint was removed after separate owner approval,
+  knowingly accepting the residual risk above.
 
-Requirements that still apply before `POST /api/search` is removed:
+Requirements recorded for the removal:
 
 1. **Internal migration rechecked** immediately before removal: no frontend,
    script, test or documentation in this repository may still call the
@@ -298,7 +296,7 @@ The backend reads two separate product collections that do not share IDs:
 | Collection | Contents | Loaded by | Used by |
 |---|---|---|---|
 | `catalog_products` | H&M catalogue, 105,542 articles (no price or image fields) | `database/import_hm_catalog.py` | `/api/semantic-search` and the copilot, through the FAISS index built by `create_hm_embeddings.py` |
-| `products` | 12 demo products `p-001`–`p-012` with price, rating and images | `database/seed.py` | `/api/products`, `/api/recommend`, `/api/stylist`, `/api/budget`, `/api/seasonal`, `/api/visual-search`, legacy `/api/search` |
+| `products` | 12 demo products `p-001`–`p-012` with price, rating and images | `database/seed.py` | `/api/products`, `/api/recommend`, `/api/stylist`, `/api/budget`, `/api/seasonal`, `/api/visual-search` |
 
 Other collections: `users` (accounts) and `session_events` (behaviour events,
 30-day TTL index created at startup by `services/session_intent_service.py`).
@@ -341,8 +339,7 @@ backend/
 │   ├── budget_optimizer.py
 │   ├── intent.py
 │   ├── products.py
-│   ├── recommend.py
-│   └── search.py             # legacy keyword search
+│   └── recommend.py
 ├── routes/                   # Route handlers (mounted under /api like api/v1)
 │   ├── copilot.py
 │   ├── seasonal.py
@@ -353,7 +350,7 @@ backend/
 ├── services/                 # Business logic: products, recommendations,
 │                             # budget, exchange rates, session intent,
 │                             # query parsing, reranking (v1/v2), taxonomy,
-│                             # catalogue scope/vocabulary, legacy search/intent
+│                             # catalogue scope/vocabulary, legacy intent
 ├── models/                   # Pydantic schemas
 │   ├── product.py
 │   ├── user.py
@@ -397,4 +394,4 @@ development, set `APP_ENV` to a non-development value (for example
 
 **Deployment status: Not publicly deployed / owner-confirmed** (recorded
 2026-11-30). See [Retirement decision](#retirement-decision) for what this
-means for the deprecated `POST /api/search`.
+means for the retired `POST /api/search`.

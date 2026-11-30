@@ -30,7 +30,6 @@ from services.session_intent_service import session_intent_service
 
 from api.v1 import (
     products,
-    search,
     intent,
     recommend,
     auth,
@@ -95,7 +94,6 @@ def create_app() -> FastAPI:
     PREFIX = "/api"
 
     app.include_router(products.router, prefix=PREFIX)
-    app.include_router(search.router, prefix=PREFIX)
     app.include_router(intent.router, prefix=PREFIX)
     app.include_router(recommend.router, prefix=PREFIX)
     app.include_router(auth.router, prefix=PREFIX)

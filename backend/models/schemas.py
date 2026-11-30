@@ -68,19 +68,6 @@ class UpdateProfileRequest(BaseModel):
 
 
 
-# ── Search schemas ───────────────────────────────────────────────────────────
-
-class SearchPayload(BaseModel):
-    query: str
-    page: int = 1
-    page_size: int = 8
-    category: Optional[str] = None
-    min_price: Optional[float] = None
-    max_price: Optional[float] = None
-    min_rating: Optional[float] = None
-    sort: Optional[str] = None
-
-
 # ── Intent schemas ───────────────────────────────────────────────────────────
 
 class IntentPayload(BaseModel):
