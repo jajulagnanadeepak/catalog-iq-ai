@@ -189,13 +189,44 @@ a valid JWT is required (`401` otherwise).
 | `GET` | `/api/auth/me` | **Bearer** | `users` | Current user's profile |
 | `PUT` | `/api/auth/profile` | **Bearer** | `users` | Update `full_name`, `preferred_size`, `style_keywords` |
 
-### Legacy (no frontend caller)
+### Retired: `POST /api/intent`
 
-These stay available for compatibility. The frontend does not call them.
+`POST /api/intent`, the rule-based query classifier (`IntentService`), was
+deprecated on 2026-11-29 UTC and has been **retired**. Requests to it now
+return `404 Not Found`. `POST /api/intent/event` is a separate endpoint and
+remains active.
 
-| Method | Path | Auth | Reads | Description |
-|---|---|---|---|---|
-| `POST` | `/api/intent` | None | — | Rule-based intent classification (`IntentService`). Uses different labels from the intent detector used by semantic search and the copilot (`ai/intent_detector.py`) |
+**There is no compatible successor.** The intent detector in
+`ai/intent_detector.py` is used internally by `/api/semantic-search` and the
+copilot; it is not exposed as its own endpoint, and its contract differs:
+
+| | `POST /api/intent` (retired) | `ai/intent_detector.py` (`intent` field of `/api/semantic-search`) |
+|---|---|---|
+| Input | `{query}`, empty string allowed | Internal call only; `/api/semantic-search` requires `query` of at least 1 character |
+| Output | `{intent, confidence, entities: [{label, value}]}` | `{intent, confidence, tool}`; no entities |
+| Labels | `product_discovery`, `price_inquiry`, `style_advice`, `category_browse`, `comparison`, `general_browse` | `budget_search`, `visual_search`, `recommendation`, `occasion_search`, `seasonal_search`, `styling`, `semantic_search` |
+| Confidence | `0.55 + 0.12` per keyword hit, capped at `0.96`; `0.55` for `general_browse` | Fixed per label (`0.80`–`0.95`) |
+| Availability | No dependencies | Through `/api/semantic-search` only, which needs the FAISS index (`503` when it is not loaded) |
+
+The labels do not map onto each other, and the two classify the same query
+differently. A caller that relied on `POST /api/intent` must implement its own
+classification.
+
+#### Retirement decision: `POST /api/intent`
+
+Recorded on 2026-11-30 by the project owner.
+
+- **Deployment status: Not publicly deployed / owner-confirmed** (local
+  development and testing only). No internal consumer calls the endpoint.
+- **Residual risk accepted.** Unknown external consumers may exist. Any
+  external caller that depends on `POST /api/intent` receives `404` after
+  retirement, and no compatible replacement is provided. This is an explicit
+  acceptance of that risk, not proof that no consumers exist.
+- **No observation period.** As for `POST /api/search`, deployment
+  verification, telemetry and an observation period do not apply because the
+  backend is not publicly deployed.
+- **Rollback.** Reverting the retirement PR restores the endpoint. It read and
+  wrote no data, so no data migration or restore is needed.
 
 ### Retired: `POST /api/search`
 
@@ -350,7 +381,7 @@ backend/
 ├── services/                 # Business logic: products, recommendations,
 │                             # budget, exchange rates, session intent,
 │                             # query parsing, reranking (v1/v2), taxonomy,
-│                             # catalogue scope/vocabulary, legacy intent
+│                             # catalogue scope/vocabulary
 ├── models/                   # Pydantic schemas
 │   ├── product.py
 │   ├── user.py

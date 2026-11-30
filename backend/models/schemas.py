@@ -70,20 +70,6 @@ class UpdateProfileRequest(BaseModel):
 
 # ── Intent schemas ───────────────────────────────────────────────────────────
 
-class IntentPayload(BaseModel):
-    query: str
-
-
-class IntentEntity(BaseModel):
-    label: str
-    value: str
-
-
-class IntentResult(BaseModel):
-    intent: str
-    confidence: float
-    entities: list[IntentEntity]
-
 class IntentEventPayload(BaseModel):
     session_id: str = Field(min_length=1, max_length=128)
     event_type: Literal["view", "click", "wishlist", "cart", "purchase"]

@@ -58,9 +58,6 @@ def test_live_schemas_are_preserved():
         "TokenData",
         "UserProfile",
         "UpdateProfileRequest",
-        "IntentPayload",
-        "IntentEntity",
-        "IntentResult",
         "IntentEventPayload",
     ):
         assert hasattr(schema_models, name), name

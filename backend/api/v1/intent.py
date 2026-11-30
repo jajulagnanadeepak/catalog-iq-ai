@@ -1,11 +1,8 @@
 from fastapi import APIRouter, HTTPException
 
 from models.schemas import (
-    IntentPayload,
     IntentEventPayload,
 )
-
-from services.intent_service import IntentService
 
 from services.session_intent_service import (
     session_intent_service,
@@ -16,22 +13,6 @@ router = APIRouter(
     prefix="/intent",
     tags=["Intent"],
 )
-
-_service = IntentService()
-
-
-@router.post(
-    "",
-    summary="Classify user query intent",
-    deprecated=True,
-)
-async def classify_intent(
-    payload: IntentPayload,
-):
-    result = _service.classify(payload)
-
-    return result.model_dump()
-
 
 @router.post(
     "/event",
