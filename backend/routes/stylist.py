@@ -1,4 +1,6 @@
 
+import logging
+
 from fastapi import APIRouter, Depends
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from pydantic import BaseModel, Field
@@ -6,6 +8,8 @@ from itertools import product as cartesian_product
 
 from dependencies import get_db
 from utils.product_response import shape_product_document
+
+logger = logging.getLogger("catalogiq.stylist")
 
 router = APIRouter(prefix="/stylist", tags=["AI Stylist"])
 
@@ -32,12 +36,20 @@ def has_bright_color(product: dict) -> bool:
     )
 
 
+# WS-B2 input bounds. The frontend sends occasion, style and bodyType from
+# fixed option lists (at most 13 characters); MAX_NOTES_LENGTH matches the
+# copilot's message limit.
+MAX_LABEL_LENGTH = 100
+MAX_NOTES_LENGTH = 2000
+
+
 class StylistPayload(BaseModel):
-    occasion: str = "Everyday"
-    style: str = "Minimal"
-    bodyType: str | None = None
-    budget: float = Field(default=800, gt=0)
-    notes: str = ""
+    occasion: str = Field(default="Everyday", max_length=MAX_LABEL_LENGTH)
+    style: str = Field(default="Minimal", max_length=MAX_LABEL_LENGTH)
+    bodyType: str | None = Field(default=None, max_length=MAX_LABEL_LENGTH)
+    # allow_inf_nan=False: Infinity/NaN are rejected with 422.
+    budget: float = Field(default=800, gt=0, allow_inf_nan=False)
+    notes: str = Field(default="", max_length=MAX_NOTES_LENGTH)
 
 
 def score_product(product: dict, payload: StylistPayload) -> int:
@@ -174,16 +186,9 @@ async def generate_stylist_looks(
         reverse=True,
     )
 
-    print("STYLIST REQUEST:", payload.model_dump())
-
-    for product in ranked[:10]:
-        print(
-            "STYLIST PRODUCT:",
-            product.get("name"),
-            "| category:", product.get("category"),
-            "| price:", product.get("price"),
-            "| score:", product_score(product, payload)[0],
-        )
+    # Counts only: the request (notes, budget, body type) is user-provided
+    # and is never logged.
+    logger.debug("Stylist ranked %d in-budget products", len(ranked))
 
 
     looks = []

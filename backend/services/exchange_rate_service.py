@@ -1,7 +1,11 @@
 
+import logging
 from datetime import datetime, timezone
 
 import httpx
+
+
+logger = logging.getLogger("catalogiq.exchange_rates")
 
 
 class ExchangeRateService:
@@ -47,9 +51,12 @@ class ExchangeRateService:
             }
 
         except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
-            print(
-                f"Exchange-rate error details: "
-                f"{type(exc).__name__}: {exc}"
+            # The details come from the rate provider or this service, never
+            # from the client request.
+            logger.warning(
+                "Exchange-rate request failed: %s: %s",
+                type(exc).__name__,
+                exc,
             )
             raise RuntimeError(
                 "Unable to retrieve current exchange rates. "

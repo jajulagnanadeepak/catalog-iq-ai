@@ -45,10 +45,17 @@ def active_reranker():
     return reranker
 
 
+# WS-B2 input bounds. MAX_QUERY_LENGTH matches the copilot's message limit,
+# which passes the same text to semantic search; MAX_SESSION_ID_LENGTH matches
+# POST /api/intent/event and the copilot.
+MAX_QUERY_LENGTH = 2000
+MAX_SESSION_ID_LENGTH = 128
+
+
 class SearchRequest(BaseModel):
-    query: str = Field(min_length=1)
+    query: str = Field(min_length=1, max_length=MAX_QUERY_LENGTH)
     top_k: int = Field(default=10, ge=1, le=50)
-    session_id: str | None = None
+    session_id: str | None = Field(default=None, max_length=MAX_SESSION_ID_LENGTH)
 
 
 @router.post("/semantic-search")

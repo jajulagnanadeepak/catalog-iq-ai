@@ -1,8 +1,13 @@
+import logging
 from typing import Optional
 
 from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
 
 from config import settings
+
+
+# Logs the database name only, never MONGODB_URL (it holds credentials).
+logger = logging.getLogger("catalogiq.database")
 
 
 _client: Optional[AsyncIOMotorClient] = None
@@ -50,9 +55,7 @@ async def connect_db() -> None:
 
     await _client.admin.command("ping")
 
-    print(
-        f"MongoDB connected: {settings.database_name}"
-    )
+    logger.info("MongoDB connected: %s", settings.database_name)
 
 
 async def close_db() -> None:
@@ -67,7 +70,7 @@ async def close_db() -> None:
         finally:
             _client = None
 
-    print("MongoDB connection closed.")
+    logger.info("MongoDB connection closed.")
 
 
 def get_database() -> AsyncIOMotorDatabase:
@@ -88,8 +91,6 @@ def get_database() -> AsyncIOMotorDatabase:
             socketTimeoutMS=10000,
         )
 
-        print(
-            f"MongoDB client recreated: {settings.database_name}"
-        )
+        logger.info("MongoDB client recreated: %s", settings.database_name)
 
     return _client[settings.database_name]
