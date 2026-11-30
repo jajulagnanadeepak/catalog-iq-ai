@@ -212,9 +212,10 @@ then.
   `catalogiq.deprecation` logger: event `deprecated_endpoint_called`, method,
   path and status code only. No request body, search query, query string,
   headers, client IP or User-Agent is logged.
-- **Timeline.** A 30-day observation period starts when these safeguards are
-  deployed, extended to 60 days if usage is detected. The removal date is set
-  and announced afterwards.
+- **Timeline.** No production observation period applies: the backend is not
+  publicly deployed, so the observation criteria are replaced by a recorded
+  owner decision (see [Retirement decision](#retirement-decision)). Removal
+  still requires separate approval, and no removal date has been set.
 
 **Migrating to `POST /api/semantic-search`.** It is not a drop-in replacement:
 
@@ -225,6 +226,38 @@ then.
 | Pagination and sorting | `page`/`page_size`; `sort` = `price-asc`, `price-desc` or `rating` | None: returns up to `top_k` results in relevance order |
 | Response | `{items, page, page_size, total, interpretation, matches}` | `{success, intent, session_intent, count, products, ...}` (extra fields depend on the reranker settings); `503` if the index is not loaded |
 | Catalogue | Demo `products` collection (12 products), keyword scoring | FAISS index + `catalog_products` (H&M catalogue), embedding similarity, so results differ |
+| Product IDs | Demo IDs (`p-001`…) that resolve through `GET /api/products/{id}` | H&M catalogue IDs. These **may not resolve** through `GET /api/products/{id}`, which reads the demo `products` collection |
+
+#### Retirement decision
+
+Recorded on 2026-11-30 by the project owner.
+
+- **Deployment status: Not publicly deployed / owner-confirmed.** The backend
+  is used for local development and testing only. No public backend URL has
+  knowingly been shared, and no external consumers are currently known.
+- **Residual risk accepted.** The owner cannot guarantee that unknown external
+  consumers do not exist. This decision is an explicit acceptance of that
+  residual risk, not proof that no consumers exist.
+- **Observation criteria replaced.** Because there is no verified public
+  deployment, deployment verification, production telemetry, the 30-day
+  observation period and the usage review do not apply. They are replaced by
+  this owner decision. The deprecation headers and the `catalogiq.deprecation`
+  log line remain in place.
+
+Requirements that still apply before `POST /api/search` is removed:
+
+1. **Internal migration rechecked** immediately before removal: no frontend,
+   script, test or documentation in this repository may still call the
+   endpoint (tests of the deprecated route itself excepted).
+2. **Separate approval** for the API removal. This decision does not
+   authorise it.
+3. **Release notes** that name the successor, `POST /api/semantic-search`, and
+   the breaking differences in the migration table above (request and
+   response schemas, filtering, pagination, catalogue and product IDs).
+4. **A single revertible pull request** for the removal.
+5. **Rollback.** Reverting the removal PR restores the endpoint. It only reads
+   the demo `products` collection, so no data migration or restore is needed.
+   Keep this migration documentation until a rollback is no longer expected.
 
 ### Health
 
@@ -361,3 +394,7 @@ This repository contains no deployment configuration for the backend. Outside
 development, set `APP_ENV` to a non-development value (for example
 `production`): the API then refuses to start with a placeholder or short
 `JWT_SECRET`, or with `*` in `ALLOWED_ORIGINS`.
+
+**Deployment status: Not publicly deployed / owner-confirmed** (recorded
+2026-11-30). See [Retirement decision](#retirement-decision) for what this
+means for the deprecated `POST /api/search`.
