@@ -58,7 +58,6 @@ def test_live_schemas_are_preserved():
         "TokenData",
         "UserProfile",
         "UpdateProfileRequest",
-        "SearchPayload",
         "IntentPayload",
         "IntentEntity",
         "IntentResult",
