@@ -195,8 +195,36 @@ These stay available for compatibility. The frontend does not call them.
 
 | Method | Path | Auth | Reads | Description |
 |---|---|---|---|---|
-| `POST` | `/api/search` | None | `products` | **Legacy keyword search** over the 12 demo products (token overlap scoring, up to 500 documents loaded per request). Not semantic, despite its OpenAPI summary. Use `/api/semantic-search` instead |
+| `POST` | `/api/search` | None | `products` | **Deprecated.** Legacy keyword search over the 12 demo products (token overlap scoring, up to 500 documents loaded per request); not semantic. Responses carry `Deprecation` and `Link` headers. Replacement: `POST /api/semantic-search` (not a drop-in, see [Deprecation of `POST /api/search`](#deprecation-of-post-apisearch)) |
 | `POST` | `/api/intent` | None | — | Rule-based intent classification (`IntentService`). Uses different labels from the intent detector used by semantic search and the copilot (`ai/intent_detector.py`) |
+
+### Deprecation of `POST /api/search`
+
+`POST /api/search` is deprecated (since 2026-11-29 UTC) and will be removed.
+**No removal date has been announced yet.** It keeps working unchanged until
+then.
+
+- **Headers.** Successful, `HTTPException` and `422` responses include
+  `Deprecation: @1795988368` (RFC 9745, the deprecation date) and
+  `Link: </api/semantic-search>; rel="successor-version"`. A `Sunset` header
+  (RFC 8594) will be added only once a removal date is approved.
+- **Usage monitoring.** Each call writes one line to the
+  `catalogiq.deprecation` logger: event `deprecated_endpoint_called`, method,
+  path and status code only. No request body, search query, query string,
+  headers, client IP or User-Agent is logged.
+- **Timeline.** A 30-day observation period starts when these safeguards are
+  deployed, extended to 60 days if usage is detected. The removal date is set
+  and announced afterwards.
+
+**Migrating to `POST /api/semantic-search`.** It is not a drop-in replacement:
+
+| | `POST /api/search` (legacy) | `POST /api/semantic-search` |
+|---|---|---|
+| Request | `query` (required), `page`, `page_size`, `category`, `min_price`, `max_price`, `min_rating`, `sort` | `query` (min 1 char), `top_k` (1–50, default 10), optional `session_id` |
+| Filtering | Category, price and rating applied by the server | No filter fields; filter the returned products on the client |
+| Pagination and sorting | `page`/`page_size`; `sort` = `price-asc`, `price-desc` or `rating` | None: returns up to `top_k` results in relevance order |
+| Response | `{items, page, page_size, total, interpretation, matches}` | `{success, intent, session_intent, count, products, ...}` (extra fields depend on the reranker settings); `503` if the index is not loaded |
+| Catalogue | Demo `products` collection (12 products), keyword scoring | FAISS index + `catalog_products` (H&M catalogue), embedding similarity, so results differ |
 
 ### Health
 
