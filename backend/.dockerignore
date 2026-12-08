@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+venv/
+.venv/
+.venv-p1/
+__pycache__/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+tests/
+eval/reports/
+*.index
+*.pkl
+*.npy
+*.backup
