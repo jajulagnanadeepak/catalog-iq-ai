@@ -14,11 +14,11 @@ Phase 1 is in `PHASE1_PLAN.md` and `backend/eval/BASELINE.md`.
 | | |
 |---|---|
 | Branch | `main` |
-| HEAD (`main`) | `35582a1` — Merge PR #45 (WS-E4), in sync with `origin/main` |
+| HEAD (`main`) | `d376e88` — Merge PR #50 (WS-B4), in sync with `origin/main` |
 | Working tree | Clean |
 | Deployment | Not publicly deployed (owner-confirmed 2026-11-30) |
-| Current workstream | **WS-B4** — Auth hardening & dependency upgrades: B4-1, B4-4, S-10 on `sec/ws-b4-auth-deps-v2` (963 backend tests pass); B4-2, B4-3 await owner approval |
-| Next workstream | WS-B3 (rate limiting & security headers) |
+| Current workstream | **WS-B3** — Rate limiting & security headers (not started). WS-B4: B4-1, B4-4, S-10 merged (PR #50, `d376e88`; 963 tests, pip-audit clean); B4-2, B4-3 await owner approval |
+| Next workstream | WS-H (search & intent correctness) |
 
 ## 2. Verification results (2026-11-30, `main` @ `60e2824`)
 
