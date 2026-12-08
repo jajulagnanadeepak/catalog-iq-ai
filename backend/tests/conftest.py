@@ -114,3 +114,13 @@ def isolated_search(monkeypatch, tmp_path):
     monkeypatch.setattr(search, "INDEX_PATH", tmp_path / "missing.index")
     monkeypatch.setattr(search, "IDS_PATH", tmp_path / "missing.pkl")
     return search
+
+
+@pytest.fixture(autouse=True)
+def _clear_visual_embedding_cache():
+    """Visual-search image embeddings are cached per process (WS-G G-2)."""
+    from routes.visual_search import clear_embedding_cache
+
+    clear_embedding_cache()
+    yield
+    clear_embedding_cache()

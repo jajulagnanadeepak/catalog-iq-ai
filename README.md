@@ -19,6 +19,7 @@ The platform combines **semantic search**, **recommendation intelligence**, and 
 * 🌦️ Seasonal Recommendations
 * 🖼️ Visual Search (CLIP image embeddings)
 * 📈 Explainable Recommendations (each recommendation carries a reason)
+* 🛒 Server-side cart, demo checkout (no payment), order history, inventory and an admin page
 
 ---
 
@@ -75,9 +76,11 @@ Intent Detection  Semantic Search  AI Copilot   Visual Search
                       MongoDB Atlas
 ```
 
-Semantic search and the copilot use the H&M catalogue (`catalog_products`);
-product pages, recommendations, stylist, budget, seasonal and visual search use
-a small demo catalogue (`products`). See [backend/README.md](backend/README.md)
+Semantic search and the copilot use the H&M catalogue (`catalog_products`,
+105,542 reference articles without prices or images); recommendations, stylist,
+budget, seasonal, visual search and checkout use the 12-item store catalogue
+(`products`). Product pages open items from either; reference items are shown
+as "not sold here" and never get invented prices, ratings or stock. See [backend/README.md](backend/README.md)
 for details.
 
 ---
@@ -186,20 +189,45 @@ its scripts:
 | `build:dev` | `vite build --mode development` |
 | `preview` | `vite preview` |
 | `lint` | `eslint .` |
+| `typecheck` | `tsc --noEmit` |
+| `test` | `vitest run` (page and API tests with a fake backend) |
 | `format` | `prettier --write .` |
 
 In development, Vite proxies `/api` to the backend at `http://127.0.0.1:8000`.
+`VITE_API_BASE_URL` overrides the API base; `VITE_USE_MOCKS=true` runs the UI
+on built-in mock data with a visible "demo mode" banner.
+
+## Run everything locally
+
+```bash
+# terminal 1
+cd backend && uvicorn main:app --reload --port 8000
+# terminal 2
+npm install && npm run dev        # http://localhost:8080
+```
+
+Or `docker compose up --build` for MongoDB + backend, see [DEPLOYMENT.md](DEPLOYMENT.md).
+
+## Tests
+
+```bash
+cd backend && pytest -q          # ~1,050 tests, no network or database needed
+npm test && npm run lint && npm run typecheck && npm run build
+```
+
+## More documentation
+
+[backend/README.md](backend/README.md) (API, data, env vars) ·
+[DEPLOYMENT.md](DEPLOYMENT.md) · [SECURITY.md](SECURITY.md) ·
+[MASTER_ROADMAP.md](MASTER_ROADMAP.md) · [PROJECT_PROGRESS.md](PROJECT_PROGRESS.md)
 
 ---
 
-# Current Progress
+# Current Status
 
-* ✅ Frontend UI Completed
-* ✅ Backend Foundation Created
-* ✅ MongoDB Integration
-* ✅ Product Catalog Prepared
-* ✅ Semantic Search using Sentence Transformers
-* ✅ FAISS Vector Search
+All roadmap workstreams are merged or explicitly deferred; see
+[PROJECT_COMPLETION_REPORT.md](PROJECT_COMPLETION_REPORT.md) and
+[MASTER_ROADMAP.md](MASTER_ROADMAP.md).
 
 ---
 

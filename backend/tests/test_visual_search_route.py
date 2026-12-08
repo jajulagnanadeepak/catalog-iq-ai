@@ -396,3 +396,37 @@ async def test_event_loop_stays_responsive_during_visual_search(env, monkeypatch
     assert probe.status_code == 200
     assert elapsed < 0.3
     assert result.status_code == 200
+
+
+def test_catalogue_embeddings_are_cached_between_searches(env, monkeypatch):
+    """WS-G G-2: the second search downloads no catalogue images."""
+    client, setup, _ = env
+    fetched = []
+    real_fetch = vs.fetch_image_bytes
+
+    async def counting_fetch(c, url):
+        fetched.append(url)
+        return await real_fetch(c, url)
+
+    monkeypatch.setattr(vs, "fetch_image_bytes", counting_fetch)
+    setup(
+        products=[catalog_product("blue", "Blue"), catalog_product("red", "Red")],
+        images={
+            "https://img.test/blue.png": png_response(BLUE),
+            "https://img.test/red.png": png_response(RED),
+        },
+    )
+    first = upload(client, image_bytes(RED)).json()
+    second = upload(client, image_bytes(BLUE)).json()
+    assert len(fetched) == 2
+    assert [i["id"] for i in first["items"]] == ["red", "blue"]
+    assert [i["id"] for i in second["items"]] == ["blue", "red"]
+
+
+def test_embedding_cache_expires(monkeypatch):
+    import numpy as np
+
+    vs._store_embedding("u", np.ones(2))
+    assert vs._cached_embedding("u") is not None
+    monkeypatch.setattr(vs, "EMBEDDING_CACHE_TTL_SECONDS", -1)
+    assert vs._cached_embedding("u") is None

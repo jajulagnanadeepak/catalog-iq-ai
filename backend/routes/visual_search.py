@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from io import BytesIO
 from functools import lru_cache
 
@@ -112,6 +113,36 @@ def embed_bytes(data: bytes, processor, model) -> np.ndarray:
     return image_embedding(decode_image(data), processor, model)
 
 
+# WS-G G-2 (reassessed): an in-process cache of catalogue image embeddings,
+# keyed by image URL, instead of a precomputed artefact. With the 12-item
+# store catalogue this removes every repeat download after the first search
+# without adding a stored file that could go stale. Bounded and time-limited.
+EMBEDDING_CACHE_TTL_SECONDS = 3600
+EMBEDDING_CACHE_MAX = 1000
+_embedding_cache: dict[str, tuple[float, np.ndarray]] = {}
+
+
+def _cached_embedding(url: str) -> np.ndarray | None:
+    entry = _embedding_cache.get(url)
+    if entry is None:
+        return None
+    stored_at, vector = entry
+    if time.monotonic() - stored_at > EMBEDDING_CACHE_TTL_SECONDS:
+        _embedding_cache.pop(url, None)
+        return None
+    return vector
+
+
+def _store_embedding(url: str, vector: np.ndarray) -> None:
+    if len(_embedding_cache) >= EMBEDDING_CACHE_MAX:
+        _embedding_cache.pop(next(iter(_embedding_cache)))
+    _embedding_cache[url] = (time.monotonic(), vector)
+
+
+def clear_embedding_cache() -> None:
+    _embedding_cache.clear()
+
+
 async def score_catalog(products, query_vector, processor, model):
     """Fetch and embed catalogue images concurrently, within a total deadline.
 
@@ -122,11 +153,15 @@ async def score_catalog(products, query_vector, processor, model):
 
     async def score_one(client, product):
         async with semaphore:
+            vector = _cached_embedding(product["image"])
+            if vector is not None:
+                return float(np.dot(query_vector, vector)), product
             try:
                 data = await fetch_image_bytes(client, product["image"])
                 if data is None:
                     return None
                 vector = await asyncio.to_thread(embed_bytes, data, processor, model)
+                _store_embedding(product["image"], vector)
             except (httpx.HTTPError, UnidentifiedImageError, OSError, ValueError,
                     Image.DecompressionBombError):
                 return None

@@ -174,21 +174,23 @@ signs the user out in the UI.
 
 ## API Endpoints
 
-The table below matches `app.routes` in `main.py`. API routes are mounted
+The table below matches the routers mounted in `main.py` (and `/openapi.json` in development). API routes are mounted
 under `/api`; the health probes and the documentation pages are not.
 
 **Auth** column: *None* means authentication is not required; *Bearer* means
-a valid JWT is required (`401` otherwise).
+a valid JWT is required (`401` otherwise); *Admin* means a JWT for a user whose
+`role` in the database is `admin` (`403` otherwise). Rate-limited endpoints
+return `429` with `Retry-After` (see [SECURITY.md](../SECURITY.md)).
 
 ### Used by the frontend
 
 | Method | Path | Auth | Reads | Description |
 |---|---|---|---|---|
 | `GET` | `/api/products` | None | `products` | List products. Query: `page`, `pageSize` (1–100), `category`, `minPrice`, `maxPrice`, `minRating`, `sort` |
-| `GET` | `/api/products/{product_id}` | None | `products` | Single product detail |
+| `GET` | `/api/products/{product_id}` | None | `products`, then `catalog_products` | Single item in the unified `CatalogItem` shape. H&M reference articles have `price`, `rating`, `image` and `in_stock` set to `null` and `purchasable: false` |
 | `POST` | `/api/semantic-search` | None | FAISS index + `catalog_products`, `session_events` | Semantic search. Body: `query`, `top_k` (1–50, default 10), optional `session_id`. `503` if the index is not loaded |
 | `GET` | `/api/recommend` | None | `products`, `session_events` | Recommendations. Query: `limit` (1–20), `query`, `max_price`, `currency` (`USD`, `INR`, `EUR`, `GBP`), `category`, `session_id` |
-| `POST` | `/api/intent/event` | None | writes `session_events` | Record a behaviour event (`view`, `click`, `wishlist`, `cart`, `purchase`) for a `session_id` |
+| `POST` | `/api/intent/event` | None | writes `session_events` | Record a behaviour event (`view`, `click`, `wishlist`, `cart`) for a `session_id`. `purchase` is recorded only by the server at checkout |
 | `POST` | `/api/copilot/chat` | None | FAISS index + `catalog_products`, `products`, `session_events` | Shopping copilot. Body: `message` (1–2000 chars), optional `session_id` |
 | `POST` | `/api/stylist` | None | `products` | Outfit suggestions. Body: `occasion`, `style`, `bodyType`, `budget`, `notes` |
 | `POST` | `/api/budget` | None | `products` | Budget optimizer. Body: `budget`, `categories`, `priority` |
@@ -198,6 +200,13 @@ a valid JWT is required (`401` otherwise).
 | `POST` | `/api/auth/login` | None | `users` | Log in; returns `{access_token, token_type}` |
 | `GET` | `/api/auth/me` | **Bearer** | `users` | Current user's profile |
 | `PUT` | `/api/auth/profile` | **Bearer** | `users` | Update `full_name`, `preferred_size`, `style_keywords` |
+| `POST` | `/api/auth/logout` | **Bearer** | `users` | `204`; revokes every token of the user (bumps `token_version`) |
+| `GET`, `PUT` | `/api/cart` | **Bearer** | `carts`, `products` | Server-side cart. Body: `items: [{product_id, quantity}]` (≤ 50 lines, ≤ 20 each). Store products only |
+| `POST` | `/api/orders` | **Bearer** | `products`, `inventory`; writes `orders` | **Demo** checkout: prices from the server, stock decremented atomically, no payment (`payment_status: "not_charged_demo"`). `201`; `409` out of stock; `422` not purchasable |
+| `GET` | `/api/orders`, `/api/orders/{id}` | **Bearer** | `orders` | The caller's own orders |
+| `GET` | `/api/admin/orders` | **Admin** | `orders` | All orders |
+| `GET` | `/api/admin/inventory` | **Admin** | `products`, `inventory` | Store products with tracked stock (`quantity: null` = untracked) |
+| `PUT` | `/api/admin/inventory/{product_id}` | **Admin** | writes `inventory` | Set tracked stock. Body: `{quantity}` |
 
 ### Retired: `POST /api/intent`
 
@@ -308,23 +317,24 @@ Requirements recorded for the removal:
 
 ## Authentication
 
-Authentication uses JWT bearer tokens (`HS256` by default, signed with
-`JWT_SECRET`, valid for `JWT_EXPIRE_MINUTES`).
+JWT bearer tokens (`HS256` by default, PyJWT), signed with `JWT_SECRET` and
+valid for `JWT_EXPIRE_MINUTES`. Tokens carry `sub`, `exp`, `iat`, `jti` and a
+token version `tv`.
 
 1. `POST /api/auth/signup` with `{"email", "password" (8–128 chars), "full_name" (optional)}`,
    or `POST /api/auth/login` with `{"email", "password"}`.
 2. Both return `{"access_token": "...", "token_type": "bearer"}`.
-3. Send the token on protected requests:
+3. Send `Authorization: Bearer <access_token>` on protected requests.
 
-```bash
-curl -H "Authorization: Bearer <access_token>" http://localhost:8000/api/auth/me
-```
-
-Only `GET /api/auth/me` and `PUT /api/auth/profile` require a token.
-Authentication is not required for any other endpoint, including
-`POST /api/intent/event`. Personalisation is keyed by a client-supplied
-`session_id`, not by the logged-in user. Passwords are hashed with `bcrypt`
-(`utils/security.py`).
+On every protected request the user is looked up: a missing user or a stale
+token version gives `401`, an inactive account `403`. `POST /api/auth/logout`
+revokes all of the user's tokens. Roles (`customer`, `admin`) are read from the
+`users` collection, never from the token; grant one with
+`python -m scripts.grant_admin <email>` (`--revoke` to undo). Emails are unique
+(index `email_unique`, created at startup; the API refuses to start if
+duplicates exist, see `scripts/check_user_duplicates.py`). Passwords are hashed
+with `bcrypt`. Search and recommendation endpoints remain anonymous and are
+personalised by a client `session_id`.
 
 ---
 
@@ -339,8 +349,12 @@ The backend reads two separate product collections that do not share IDs:
 | `catalog_products` | H&M catalogue, 105,542 articles (no price or image fields) | `database/import_hm_catalog.py` | `/api/semantic-search` and the copilot, through the FAISS index built by `create_hm_embeddings.py` |
 | `products` | 12 demo products `p-001`–`p-012` with price, rating and images | `database/seed.py` | `/api/products`, `/api/recommend`, `/api/stylist`, `/api/budget`, `/api/seasonal`, `/api/visual-search` |
 
-Other collections: `users` (accounts) and `session_events` (behaviour events,
-30-day TTL index created at startup by `services/session_intent_service.py`).
+Other collections: `users` (accounts), `session_events` (behaviour events,
+30-day TTL index created at startup by `services/session_intent_service.py`),
+`carts`, `orders` and `inventory` (WS-M commerce). `services/catalog.py` maps
+both catalogues to one `CatalogItem` schema for product detail pages. The
+optional migration `database/migrations/canonical_catalog_001.py` (dry run by
+default) can copy both into a `catalog_items` collection; nothing reads it yet.
 
 ### Request flow
 
@@ -349,7 +363,7 @@ Other collections: `users` (accounts) and `session_events` (behaviour events,
 - `search.py` loads the sentence-transformer model (`all-MiniLM-L6-v2`) and the
   FAISS index once at startup, off the event loop.
 - Semantic search reranks FAISS results with `services/semantic_reranker.py`
-  (v1, default) or `services/semantic_reranker_v2.py` (v2), chosen by
+  (v1) or `services/semantic_reranker_v2.py` (v2, default), chosen by
   `SEARCH_RERANK_VERSION`.
 - Session personalisation: `/api/intent/event` records events;
   `/api/recommend`, `/api/semantic-search` and the copilot read the aggregated
@@ -417,22 +431,24 @@ backend/
 | `JWT_SECRET` | dev placeholder | ≥32 chars; required outside development |
 | `JWT_ALGORITHM` | `HS256` | JWT algorithm |
 | `JWT_EXPIRE_MINUTES` | `1440` | Token lifetime (24h) |
+| `LOG_FORMAT` | `text` | `text` or `json` (one object per line, with `request_id`) |
+| `LOG_LEVEL` | `INFO` | Root log level |
+| `RATE_LIMIT_ENABLED` | `true` | Per-IP/per-email limits on login, signup, search, copilot, visual search and intent events |
+| `TRUST_PROXY_HEADERS` | `false` | Use `X-Forwarded-For` for the client IP. Enable only behind a proxy you control |
 | `APP_ENV` | `development` | `development`, `dev`, `local` and `test` allow dev defaults; anything else enforces a strong `JWT_SECRET` and forbids `*` in `ALLOWED_ORIGINS` |
 | `ALLOWED_ORIGINS` | localhost dev ports | Comma-separated CORS origins (a JSON list is also accepted). Default: `http://localhost:8080`, `http://127.0.0.1:8080`, `http://localhost:5173`, `http://127.0.0.1:5173`, `http://localhost:3000`, `http://127.0.0.1:3000`, `http://localhost:8000`, `http://127.0.0.1:8000` |
-| `SEARCH_RERANK_VERSION` | `v1` | Semantic-search reranker: `v1` (baseline) or `v2` (S1 category vocabulary + S2 diversity backfill). Responses in v2 mode include `"rerank_version": "v2"` |
-| `SEARCH_V2_KIDS_DOWNRANK` | `false` | v2 only (S4): children's products get a soft 0.10 score penalty for queries that aren't about children. Nothing is removed |
-| `SEARCH_V2_ATTRIBUTE_BOOST` | `false` | v2 only (S3-lite): +0.25 for products whose name/description matches a pattern the query names (floral, striped, check, …), only when a category is detected; `navy` matches Dark Blue |
-| `SEARCH_V2_OUT_OF_CATALOG` | `false` | v2 only (S5 hard tier): a query with no fashion category, no catalogue product-type/accessory phrase and an explicit unsupported-domain phrase (laptop, sofa, …) skips retrieval and returns `products: []`, `out_of_catalog: true`, `ooc_reason: "unsupported_domain:<domain>"` |
+| `SEARCH_RERANK_VERSION` | `v2` | Semantic-search reranker: `v1` (baseline) or `v2` (S1 category vocabulary + S2 diversity backfill). Responses in v2 mode include `"rerank_version": "v2"` |
+| `SEARCH_V2_KIDS_DOWNRANK` | `true` | v2 only (S4): children's products get a soft 0.10 score penalty for queries that aren't about children. Nothing is removed |
+| `SEARCH_V2_ATTRIBUTE_BOOST` | `true` | v2 only (S3-lite): +0.25 for products whose name/description matches a pattern the query names (floral, striped, check, …), only when a category is detected; `navy` matches Dark Blue |
+| `SEARCH_V2_OUT_OF_CATALOG` | `true` | v2 only (S5 hard tier): a query with no fashion category, no catalogue product-type/accessory phrase and an explicit unsupported-domain phrase (laptop, sofa, …) skips retrieval and returns `products: []`, `out_of_catalog: true`, `ooc_reason: "unsupported_domain:<domain>"` |
 
 ---
 
 ## Deployment
 
-This repository contains no deployment configuration for the backend. Outside
-development, set `APP_ENV` to a non-development value (for example
-`production`): the API then refuses to start with a placeholder or short
-`JWT_SECRET`, or with `*` in `ALLOWED_ORIGINS`.
+See [DEPLOYMENT.md](../DEPLOYMENT.md): Docker image, `docker-compose.yml`,
+environment, index artefacts and health probes. With `APP_ENV` set to a
+non-development value the API refuses a weak `JWT_SECRET` or `*` CORS, hides
+`/docs` and `/openapi.json`, trims `/health/ready` and sends HSTS.
 
-**Deployment status: Not publicly deployed / owner-confirmed** (recorded
-2026-11-30). See [Retirement decision](#retirement-decision) for what this
-means for the retired `POST /api/search`.
+**Deployment status: not publicly deployed** (owner-confirmed 2026-11-30).
