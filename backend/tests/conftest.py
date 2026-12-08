@@ -7,6 +7,16 @@ the database and search engine are replaced with small in-memory fakes.
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def _reset_rate_limiter():
+    """Each test starts with empty rate-limit buckets (WS-B3)."""
+    from core.rate_limit import limiter
+
+    limiter.reset()
+    yield
+    limiter.reset()
+
+
 class FakeIndex:
     """Minimal stand-in for a faiss.Index used by search.semantic_search."""
 

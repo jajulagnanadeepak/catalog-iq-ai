@@ -255,6 +255,8 @@ but not finished); new workstreams start at WS-G.
 
 ### WS-B3 — Abuse protection (P1)
 
+> **Status 2026-12-08:** B3-1 (in-memory sliding-window limiter, `core/rate_limit.py`; login per IP 20/5 min + per email 10/15 min, signup 10/h, semantic search 60/min, copilot 30/min, visual search 10/min, intent events 120/min; 429 + `Retry-After`; `X-Forwarded-For` only with `TRUST_PROXY_HEADERS`), B3-2 (security headers, HSTS outside dev, docs/OpenAPI off outside dev), B3-3 (trimmed `/health/ready` outside dev), B3-4 (`purchase` events rejected) and explicit CORS (no credentials, listed methods/headers) implemented on `sec/ws-b3-api-security`.
+
 **B3-1 · Rate limiting** — P1 🔒(new 429 responses)
 - **Problem:** S-01, S-06. **Solution:** in-memory sliding-window limiter behind a small interface (Redis-ready, no new infrastructure now): strict on `/auth/login` and `/auth/signup` (per IP + per email), moderate on `/semantic-search`, `/copilot/chat`, `/visual-search`, `/intent/event`.
 - **Risk:** Medium (proxy IP handling; must not throttle tests). **Files:** `backend/core/rate_limit.py` (new), routers, tests.
@@ -273,7 +275,7 @@ but not finished); new workstreams start at WS-G.
 
 ### WS-B4 — Auth hardening & dependency upgrades (P1)
 
-> **Status 2026-12-08:** B4-1 (python-jose → PyJWT; FastAPI 0.165.2 / Starlette 1.10 / multipart 0.0.34 / pymongo 4.20.2 and other pip-audit fixes; ecdsa/rsa/pyasn1 dropped), S-10 (HMAC-only `JWT_ALGORITHM`) and B4-4 (dummy-hash login) merged in PR #50 (`d376e88`), CI green on `main`; pip-audit clean except the runner's setuptools (upgraded in CI). B4-2 (unique `users.email` index; startup refuses on duplicates, read-only `scripts/check_user_duplicates.py`) and B4-3 (live `is_active`/existence check, `iat`/`jti`/`tv` claims, `POST /auth/logout` revokes all tokens) approved by the owner 2026-12-08 and implemented on `sec/ws-b4-tokens-index`. B4-5 deferred to WS-M.
+> **Status 2026-12-08:** B4-1 (python-jose → PyJWT; FastAPI 0.165.2 / Starlette 1.10 / multipart 0.0.34 / pymongo 4.20.2 and other pip-audit fixes; ecdsa/rsa/pyasn1 dropped), S-10 (HMAC-only `JWT_ALGORITHM`) and B4-4 (dummy-hash login) merged in PR #50 (`d376e88`), CI green on `main`; pip-audit clean except the runner's setuptools (upgraded in CI). B4-2 (unique `users.email` index; startup refuses on duplicates, read-only `scripts/check_user_duplicates.py`) and B4-3 (live `is_active`/existence check, `iat`/`jti`/`tv` claims, `POST /auth/logout` revokes all tokens) approved by the owner 2026-12-08 and merged in PR #52 (`6179a34`). **WS-B4 complete.** B4-5 deferred to WS-M.
 
 **B4-1 · Replace `python-jose` with `PyJWT`; upgrade FastAPI/Starlette/python-multipart** — P1
 - **Problem:** S-03. **Solution:** run `pip-audit` first to confirm; swap the JWT library (same HS256 tokens, so existing tokens stay valid); bump `fastapi` to a release that allows patched Starlette; bump `python-multipart`. Drop `ecdsa`/`rsa`/`pyasn1` if nothing else needs them.
@@ -390,7 +392,7 @@ Not started; requires WS-C. Server-side cart and orders, inventory, checkout wit
 2. **WS-D**: frontend correctness and honest data (D-1 … D-5) ✅ merged (PR #44, `9b3895e`)
 3. **WS-E4**: CI pipeline ✅ merged (PR #45, `35582a1`)
 4. **WS-G**: visual search performance ✅ G-1 merged (PR #47, `5222578`); G-2 deferred
-5. **WS-B4**: dependency and database security ✅ B4-1/B4-4/S-10 merged (PR #50, `d376e88`); B4-2, B4-3 await approval
+5. **WS-B4**: dependency and database security ✅ merged (PR #50 `d376e88`, PR #52 `6179a34`); B4-5 → WS-M
 6. **WS-B3**: rate limiting and security headers
 7. **WS-H**: search and intent quality
 8. **WS-K**: frontend automated tests

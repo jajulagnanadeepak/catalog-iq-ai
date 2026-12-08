@@ -7,7 +7,9 @@ from functools import lru_cache
 import httpx
 import numpy as np
 import torch
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+
+from core.rate_limit import VISUAL_SEARCH_PER_IP, per_ip
 from PIL import Image, UnidentifiedImageError
 from transformers import CLIPModel, CLIPProcessor
 
@@ -145,7 +147,7 @@ async def score_catalog(products, query_vector, processor, model):
     ]
 
 
-@router.post("/visual-search")
+@router.post("/visual-search", dependencies=[Depends(per_ip(VISUAL_SEARCH_PER_IP))])
 async def visual_search(image: UploadFile = File(...)):
     content_type = (image.content_type or "").lower()
     if content_type not in {"image/jpeg", "image/png", "image/webp"}:

@@ -74,7 +74,9 @@ class UpdateProfileRequest(BaseModel):
 
 class IntentEventPayload(BaseModel):
     session_id: str = Field(min_length=1, max_length=128)
-    event_type: Literal["view", "click", "wishlist", "cart", "purchase"]
+    # "purchase" is not accepted from clients (WS-B3 B3-4, S-06): it carries the
+    # most weight and must come from a server-side order flow, not a request.
+    event_type: Literal["view", "click", "wishlist", "cart"]
     category: Optional[str] = Field(default=None, max_length=100)
     product_id: Optional[str] = Field(default=None, max_length=128)
 
