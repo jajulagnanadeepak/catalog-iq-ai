@@ -89,6 +89,32 @@ describe("product details", () => {
     );
   });
 
+  it("opens a reference-catalogue article from search without inventing data", async () => {
+    onApi("GET /products/0108775015", {
+      data: {
+        id: "0108775015",
+        name: "Strap top",
+        source: "hm_reference",
+        purchasable: false,
+        category: "Garment Upper body",
+        description: "Jersey top",
+        price: null,
+        rating: null,
+        reviews: null,
+        image: null,
+        in_stock: null,
+        colors: ["Black"],
+      },
+    });
+    onApi("GET /products", { data: [] });
+    renderRoute("/product/0108775015");
+    expect(await screen.findByText("Catalogue reference item")).toBeInTheDocument();
+    expect(screen.getByText("Price unavailable")).toBeInTheDocument();
+    expect(screen.queryByText(/reviews/)).not.toBeInTheDocument();
+    expect(screen.queryByText("In stock")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /add to cart/i })).toBeDisabled();
+  });
+
   it("renders the catalogue product", async () => {
     onApi("GET /products/p1", { data: apiProduct("p1", { price: 59 }) });
     onApi("GET /products", { data: [apiProduct("p2")] });

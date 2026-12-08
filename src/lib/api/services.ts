@@ -129,6 +129,7 @@ export function mapApiProduct(entry: unknown): Product | null {
         : typeof raw["inStock"] === "boolean"
           ? raw["inStock"]
           : true,
+    ...(raw["purchasable"] === false ? { purchasable: false } : {}),
   };
 }
 
