@@ -17,7 +17,7 @@ from fastapi import Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from starlette.status import HTTP_422_UNPROCESSABLE_ENTITY
+# Plain 422: the constant was renamed in Starlette 1.x (same status code).
 
 
 def _finite_safe(value: Any) -> Any:
@@ -37,6 +37,6 @@ async def request_validation_exception_handler(
     request: Request, exc: RequestValidationError
 ) -> JSONResponse:
     return JSONResponse(
-        status_code=HTTP_422_UNPROCESSABLE_ENTITY,
+        status_code=422,
         content={"detail": _finite_safe(jsonable_encoder(exc.errors()))},
     )

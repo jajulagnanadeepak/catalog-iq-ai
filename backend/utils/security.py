@@ -42,6 +42,17 @@ def hash_password(password: str) -> str:
     return bcrypt.hashpw(secret, bcrypt.gensalt(rounds=BCRYPT_ROUNDS)).decode("ascii")
 
 
+# A real bcrypt hash (cost 12) of a random throwaway value. Login verifies
+# against it when the email is unknown so both paths cost one bcrypt check
+# (S-11: no timing-based account enumeration).
+DUMMY_PASSWORD_HASH = hash_password("dummy-password-for-timing-equalisation")
+
+
+def burn_password_check(plain: str) -> None:
+    """Spend the same bcrypt work as a real check; the result is ignored."""
+    verify_password(plain, DUMMY_PASSWORD_HASH)
+
+
 def verify_password(plain: str, hashed) -> bool:
     """Return True if the plaintext password matches the stored hash.
 

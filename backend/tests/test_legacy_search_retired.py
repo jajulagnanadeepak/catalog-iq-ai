@@ -42,7 +42,12 @@ def test_search_payload_is_not_defined():
 
 
 def test_legacy_route_is_not_registered_and_successor_is():
-    routes = {(route.path, method) for route in main.app.routes for method in getattr(route, "methods", ())}
+    # FastAPI >= 0.16x nests included routers; use the public OpenAPI paths.
+    routes = {
+        (path, method.upper())
+        for path, ops in main.app.openapi()["paths"].items()
+        for method in ops
+    }
 
     assert not any(path == "/api/search" for path, _ in routes)
     assert ("/api/semantic-search", "POST") in routes
