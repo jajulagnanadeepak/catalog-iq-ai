@@ -84,7 +84,7 @@ def env(monkeypatch):
     monkeypatch.setattr(
         vs.httpx,
         "AsyncClient",
-        lambda **kwargs: real_client(transport=httpx.MockTransport(handler), **kwargs),
+        lambda **kwargs: real_client(**{"transport": httpx.MockTransport(handler), **kwargs}),
     )
 
     def setup(products=(), images=None):
@@ -294,3 +294,105 @@ def test_response_shape_fallbacks_and_top_k(env):
     assert (item["colors"], item["sizes"], item["tags"]) == ([], [], [])
     assert item["inStock"] is True
     assert isinstance(item["id"], str)
+
+
+# ---------------------------------------------------------------------------
+# WS-G (G-1): safety bounds and event-loop responsiveness
+# ---------------------------------------------------------------------------
+
+def test_upload_with_huge_dimensions_returns_413(env, monkeypatch):
+    client, _, state = env
+    monkeypatch.setattr(vs, "MAX_IMAGE_PIXELS", 15)  # the 4x4 test image has 16
+    response = upload(client, image_bytes())
+    assert response.status_code == 413
+    assert response.json() == {"detail": "Image dimensions are too large."}
+    assert_untouched(state)
+
+
+def test_catalogue_redirects_are_not_followed(env):
+    client, setup, _ = env
+    setup(
+        products=[catalog_product("moved", "Red"), catalog_product("ok", "Blue")],
+        images={
+            "https://img.test/moved.png": httpx.Response(
+                302, headers={"location": "http://169.254.169.254/latest"}
+            ),
+            "https://img.test/ok.png": png_response(BLUE),
+        },
+    )
+    assert [i["id"] for i in upload(client, image_bytes(RED)).json()["items"]] == ["ok"]
+
+
+def test_oversized_and_non_http_catalogue_images_are_skipped(env, monkeypatch):
+    client, setup, _ = env
+    monkeypatch.setattr(vs, "MAX_CATALOG_IMAGE_BYTES", 10)
+    setup(
+        products=[
+            catalog_product("big", "Red"),
+            catalog_product("file", "Red", image="file:///etc/passwd"),
+        ],
+        images={"https://img.test/big.png": png_response(RED)},
+    )
+    response = upload(client, image_bytes(RED))
+    assert response.status_code == 503
+
+
+def test_catalogue_images_past_the_deadline_are_skipped(env, monkeypatch):
+    import asyncio
+
+    client, setup, _ = env
+    monkeypatch.setattr(vs, "FETCH_DEADLINE_SECONDS", 0.2)
+    setup(
+        products=[catalog_product("slow", "Red"), catalog_product("fast", "Blue")],
+        images={"https://img.test/fast.png": png_response(BLUE)},
+    )
+    real_fetch = vs.fetch_image_bytes
+
+    async def fetch(client_, url):
+        if url.endswith("slow.png"):
+            await asyncio.sleep(5)
+        return await real_fetch(client_, url)
+
+    monkeypatch.setattr(vs, "fetch_image_bytes", fetch)
+    assert [i["id"] for i in upload(client, image_bytes(RED)).json()["items"]] == ["fast"]
+
+
+async def test_event_loop_stays_responsive_during_visual_search(env, monkeypatch):
+    """Acceptance for G-1: a slow (blocking) embedding must not stall other requests."""
+    import asyncio
+    import time
+
+    _, setup, _ = env
+    setup(
+        products=[catalog_product("p1", "Red")],
+        images={"https://img.test/p1.png": png_response(RED)},
+    )
+
+    def slow_embedding(image, processor, model):
+        time.sleep(0.5)
+        return fake_embedding(image, processor, model)
+
+    monkeypatch.setattr(vs, "image_embedding", slow_embedding)
+
+    app = FastAPI()
+    app.include_router(vs.router, prefix="/api")
+
+    @app.get("/health/live")
+    async def live():
+        return {"status": "ok"}
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://t") as ac:
+        search = asyncio.create_task(ac.post(
+            "/api/visual-search",
+            files={"image": ("q.png", image_bytes(RED), "image/png")},
+        ))
+        await asyncio.sleep(0.1)  # let the search reach the embedding
+        started = time.perf_counter()
+        probe = await ac.get("/health/live")
+        elapsed = time.perf_counter() - started
+        result = await search
+
+    assert probe.status_code == 200
+    assert elapsed < 0.3
+    assert result.status_code == 200
