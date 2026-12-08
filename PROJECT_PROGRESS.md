@@ -140,6 +140,8 @@ Also: `typecheck` script added to `package.json` (E4-4). E4-3 (ruff) is deferred
 
 **Local validation (2026-12-08, clean worktree of `main` with no untracked files):** backend **942 passed**; `npm ci` succeeds; lint 0 errors / 10 warnings; typecheck 0 errors; build succeeds; workflow YAML parses. `npm audit` reports advisories in axios, follow-redirects, vite, @tanstack/react-start, @tanstack/start-server-core, seroval, js-yaml and source-map-js; these go to WS-B4. Not yet verified: the first run on GitHub, and gitleaks over the history (gitleaks and Docker aren't available locally).
 
+**First CI run failed at `npm ci`: `Missing: lru-cache@11.5.4 from lock file`.** Root cause: `unstorage@2.0.0-alpha.7` (nested under `nitro`) has an optional peer dependency `lru-cache@^11.2.6`, but the lockfile only had the hoisted `lru-cache@5.1.1`, so the tree was invalid (`npm ls` reported `ELSPROBLEMS`). npm 11, used locally, tolerates this in `npm ci`; npm 10, which ships with Node 22 in CI, does not. Fix: commit `9bb3b54` (owner) adds `node_modules/nitro/node_modules/lru-cache@11.5.4` (optional peer) to the lockfile; this matches exactly what `npm@10.9.2 install --package-lock-only` generates (same integrity hash). No version upgrades; `package.json` and `bun.lock` unchanged. Verified from a clean worktree: `npm ci` passes under npm 10.9.2, `npm ls --all` is valid, lint 0 errors, typecheck 0 errors, build succeeds, backend 942 passed.
+
 ## 4. Pending workstreams
 
 | WS | Name | Priority | Status |
