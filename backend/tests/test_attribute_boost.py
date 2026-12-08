@@ -285,10 +285,16 @@ def no_env(monkeypatch):
         monkeypatch.delenv(key, raising=False)
 
 
-def test_flag_default_false(no_env):
+def test_flag_default_true(no_env):
+    """WS-H H-4: v2 with S3-lite is the default."""
     s = Settings(_env_file=None)
-    assert s.search_v2_attribute_boost is False
-    assert s.search_rerank_version == "v1"
+    assert s.search_v2_attribute_boost is True
+    assert s.search_rerank_version == "v2"
+
+
+def test_flag_can_be_disabled(no_env, monkeypatch):
+    monkeypatch.setenv("SEARCH_V2_ATTRIBUTE_BOOST", "false")
+    assert Settings(_env_file=None).search_v2_attribute_boost is False
 
 
 def test_flag_from_environment(no_env, monkeypatch):

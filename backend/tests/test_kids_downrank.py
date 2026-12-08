@@ -240,8 +240,8 @@ def no_env(monkeypatch):
 
 def test_flag_defaults(no_env):
     s = Settings(_env_file=None)
-    assert s.search_rerank_version == "v1"
-    assert s.search_v2_kids_downrank is False
+    assert s.search_rerank_version == "v2"  # WS-H H-4 defaults
+    assert s.search_v2_kids_downrank is True
 
 
 def test_flag_from_environment(no_env, monkeypatch):
@@ -261,6 +261,7 @@ def test_flag_from_environment(no_env, monkeypatch):
 def test_route_selection(monkeypatch, version, kids_flag, expected):
     monkeypatch.setattr(route.settings, "search_rerank_version", version)
     monkeypatch.setattr(route.settings, "search_v2_kids_downrank", kids_flag)
+    monkeypatch.setattr(route.settings, "search_v2_attribute_boost", False)
     assert route.active_reranker() is getattr(route, expected)
 
 

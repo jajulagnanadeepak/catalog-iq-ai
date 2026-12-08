@@ -1,7 +1,6 @@
 from ai.intent_detector import IntentDetector
 from ai.recommendation_engine import RecommendationEngine
 from search import semantic_search
-from services.semantic_reranker import SemanticReranker
 from services.session_intent_service import session_intent_service
 from services.budget_service import BudgetService
 
@@ -17,7 +16,6 @@ class ShoppingCopilot:
     def __init__(self):
         self.recommender = RecommendationEngine()
         self.intent_detector = IntentDetector()
-        self.reranker = SemanticReranker()
         self.budget_service = BudgetService()
 
     async def chat(
@@ -148,7 +146,10 @@ class ShoppingCopilot:
             top_k=100
         )
 
-        products = self.reranker.rerank(
+        # WS-H H-3: same reranker as /semantic-search (v1 or v2 by config).
+        from routes.semantic_search import active_reranker
+
+        products = active_reranker().rerank(
             query=message,
             results=candidates,
             limit=5,

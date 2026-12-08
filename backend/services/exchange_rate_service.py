@@ -1,5 +1,5 @@
-
 import logging
+import time
 from datetime import datetime, timezone
 
 import httpx
@@ -14,8 +14,40 @@ class ExchangeRateService:
     API_URL = "https://api.frankfurter.dev/v1/latest"
     SUPPORTED_CURRENCIES = {"USD", "INR", "EUR", "GBP"}
 
+    # WS-H H-5 (P-03): reference rates change daily, so one fetch per hour is
+    # plenty. If the provider fails, the last good table is used for up to a
+    # day and marked "stale": true; after that the request fails as before.
+    CACHE_TTL_SECONDS = 3600
+    STALE_MAX_SECONDS = 24 * 3600
+
+    # Shared by all instances (routes create their own service objects).
+    _cache: dict | None = None
+    _cached_at: float = 0.0
+
+    @classmethod
+    def clear_cache(cls) -> None:
+        cls._cache = None
+        cls._cached_at = 0.0
+
     async def get_rates(self) -> dict:
-        """Fetch the latest available exchange rates."""
+        """Latest rates: cached for an hour, last-good fallback on failure."""
+        # No lock: two concurrent misses may both fetch, which is harmless.
+        cls = type(self)
+        age = time.monotonic() - cls._cached_at
+        if cls._cache is not None and age < self.CACHE_TTL_SECONDS:
+            return dict(cls._cache)
+        try:
+            fresh = await self._fetch_rates()
+        except RuntimeError:
+            if cls._cache is not None and age < self.STALE_MAX_SECONDS:
+                logger.warning("Using cached exchange rates (%.0f s old)", age)
+                return {**cls._cache, "stale": True}
+            raise
+        cls._cache, cls._cached_at = fresh, time.monotonic()
+        return dict(fresh)
+
+    async def _fetch_rates(self) -> dict:
+        """Fetch the latest available exchange rates from the provider."""
         try:
             async with httpx.AsyncClient(timeout=15.0) as client:
                 response = await client.get(

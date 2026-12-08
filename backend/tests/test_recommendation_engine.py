@@ -300,5 +300,5 @@ async def test_s10_queries_return_recommendations_through_the_route(v1_route, qu
     assert resp["count"] > 0
     assert resp["count"] == len(resp["products"])
     assert all(p["name"] and p["reason"] for p in resp["products"])
-    # Response shape of the recommendation branch is unchanged.
-    assert set(resp) == {"success", "intent", "session_intent", "count", "products"}
+    # WS-H H-2: same shape as the search branch (retrieved_candidates added).
+    assert set(resp) == {"success", "intent", "session_intent", "retrieved_candidates", "count", "products"}
