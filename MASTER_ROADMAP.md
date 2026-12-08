@@ -128,7 +128,7 @@ Severity: **Crit** = wrong output or exploitable today · **High** · **Med** ·
 | T-05 | `datetime.utcnow()` (deprecated) in `utils/jwt.py`, `models/user.py` |
 | T-06 | `services.ts` is 743 lines of defensive field-name guessing (`["price","selling_price","current_price"]`) — a symptom of no shared API contract. No generated types from OpenAPI |
 | T-07 | `articles.csv` (36 MB) is tracked in git; three local virtualenvs and orphaned legacy `products.index`/`product_ids.pkl` (162 MB, ignored) in `backend/` |
-| T-08 | Two frontend lockfiles (`package-lock.json`, `bun.lock`); package manager undecided |
+| T-08 | Two frontend lockfiles (`package-lock.json`, `bun.lock`). Resolved 2026-12-08: npm is authoritative; `bun.lock` kept for Lovable |
 | T-09 | ESLint: 10 `react-refresh/only-export-components` warnings, 6 files in shadcn-generated `src/components/ui/*` plus `auth-context.tsx`, `theme-provider.tsx`, `layout/sidebar.tsx` (low value; fix only the three app files) |
 
 ### 4.5 Documentation
@@ -177,7 +177,7 @@ but not finished); new workstreams start at WS-G.
 
 ### WS-D — Frontend data honesty (P0)
 
-> **Status 2026-12-08:** D-1 … D-5 implemented and validated on `fix/ws-d-frontend-honesty` (`tsc`, ESLint, build, 942 backend tests). Merge waits for the owner's approval of the 🔒 items D-2 and D-3. Details are in `PROJECT_PROGRESS.md` §3a.
+> **Status 2026-12-08:** ✅ Complete. D-1 … D-5 merged in PR #44 (`9b3895e`); D-2/D-3 approved by the owner. Details are in `PROJECT_PROGRESS.md` §3a.
 
 **D-1 · Show "Product not found" instead of the wrong product** — P0
 - **Problem:** F-01. `getProduct` falls back to `PRODUCTS[0]` on any failure, including 404s; H&M IDs from search always 404 on `/api/products/{id}`.
@@ -233,6 +233,8 @@ but not finished); new workstreams start at WS-G.
 ---
 
 ### WS-E4 — Continuous integration (P1)
+
+> **Status 2026-12-08:** E4-1, E4-2 (report-only audits; gitleaks blocking) and E4-4 implemented in `.github/workflows/ci.yml`; validated locally. E4-3 (ruff) moved to WS-I. Details are in `PROJECT_PROGRESS.md` §3b.
 
 **E4-1 · GitHub Actions: backend tests + frontend lint/typecheck/build** — P1 🔒(adds a remote workflow)
 - **Problem:** No CI (`.github/` absent); every PR relies on a local run.
@@ -381,8 +383,8 @@ Not started; requires WS-C. Server-side cart and orders, inventory, checkout wit
 ## 8. Execution sequence (set by the owner, 2026-11-30)
 
 1. **WS-B2**: request hardening ✅ merged (PR #43, `41b6eed`); B2-3 still open
-2. **WS-D**: frontend correctness and honest data (D-1 … D-5) 🔄 implemented and validated, PR open, merge waits for the owner's D-2/D-3 approval
-3. **WS-E4**: CI pipeline
+2. **WS-D**: frontend correctness and honest data (D-1 … D-5) ✅ merged (PR #44, `9b3895e`)
+3. **WS-E4**: CI pipeline 🔄 validated locally, PR pending
 4. **WS-G**: visual search performance
 5. **WS-B4**: dependency and database security
 6. **WS-B3**: rate limiting and security headers

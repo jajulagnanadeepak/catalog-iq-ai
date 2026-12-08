@@ -5,7 +5,7 @@ Living status document. The prioritised backlog lives in
 done, what is in progress, results, decisions and risks. Historical detail for
 Phase 1 is in `PHASE1_PLAN.md` and `backend/eval/BASELINE.md`.
 
-**Last updated:** 2026-12-08 · **`main`:** `41b6eed` · **Tests:** 942 backend passing on `main`
+**Last updated:** 2026-12-08 · **`main`:** `9b3895e` · **Tests:** 942 backend passing on `main`
 
 ---
 
@@ -13,12 +13,12 @@ Phase 1 is in `PHASE1_PLAN.md` and `backend/eval/BASELINE.md`.
 
 | | |
 |---|---|
-| Branch | `fix/ws-d-frontend-honesty` (based on `main` @ `41b6eed`, fetched 2026-12-08) |
-| HEAD (`main`) | `41b6eed76bf4a780a77d268d7d4b903fe9da7416` — Merge PR #43 (WS-B2) |
-| Working tree | WS-D changes on the feature branch only |
+| Branch | `ci/ws-e4-github-actions` (based on `main` @ `9b3895e`) |
+| HEAD (`main`) | `9b3895e` — Merge PR #44 (WS-D), in sync with `origin/main` |
+| Working tree | WS-E4 changes on the feature branch only |
 | Deployment | Not publicly deployed (owner-confirmed 2026-11-30) |
-| Current workstream | **WS-D** — Frontend data honesty: implemented and validated, PR open, waiting for the owner's D-2/D-3 approval before merge |
-| Next workstream | WS-E4 (CI), pending the npm-vs-bun decision (§7 Q1) |
+| Current workstream | **WS-E4** — Continuous integration: implemented and validated locally; branch pushed; PR and first CI run pending GitHub CLI access |
+| Next workstream | WS-G (visual search performance & safety) |
 
 ## 2. Verification results (2026-11-30, `main` @ `60e2824`)
 
@@ -108,9 +108,9 @@ Approved by the owner on 2026-11-30 with conditions (no silent truncation, 422 f
 - **Tests:** `tests/test_ws_b2_input_bounds.py` and `tests/test_ws_b2_logging.py` add 109 tests (95 in the first pass, plus 14 stylist pass-through tests the owner requested in review: each of `occasion`, `style`, `bodyType` and `notes` is accepted at its limit and reaches the handler unchanged, including leading and trailing spaces and a non-ASCII character; one past the limit returns 422 with no database query and no scoring; non-finite budgets are rejected before processing). Full suite: **942 passed**. `tsc` and ESLint are unchanged from the baseline (0 errors, 10 warnings).
 - **Final validation (2026-11-30, re-run at the start of the execution mission):** 942 passed (WS-B2 files: 109), OpenAPI generates (17 paths, new limits present), `tsc` 0 errors, ESLint 0 errors / 10 warnings, `vite build` succeeds (output in git-ignored `.output/`), `git diff --check` clean. Source diff unchanged since the owner's review (SHA-256 `f48c1d87…ad552`).
 
-### 3a. WS-D — Frontend data honesty 🔄 (implemented and validated; merge waits for the owner)
+### 3a. WS-D — Frontend data honesty ✅ (merged 2026-12-08)
 
-Branch `fix/ws-d-frontend-honesty`, based on `main` @ `41b6eed`.
+Commit `a9b85d9`, PR #44, merge commit `9b3895e`. D-2 and D-3 approved by the owner on 2026-12-08. Post-merge: `origin/main` at `9b3895e`; the merged tree is identical to `a9b85d9`. No CI existed at merge time. Lovable sync can't be checked from here.
 
 | Task | Change | Files |
 |---|---|---|
@@ -124,12 +124,29 @@ Documentation: `VITE_USE_MOCKS` and the 401 behaviour documented in `backend/REA
 
 **Validation (2026-12-08):** `tsc --noEmit` 0 errors; ESLint 0 errors, 10 warnings (unchanged, generated `ui/` files); `vite build` succeeds; backend `pytest -q tests` **942 passed**; no `PRODUCTS[0]` fallback or `console.log` left in `src/`. Not performed: manual browser checks with the backend up and down (no frontend test runner until WS-K). These should be done in the Lovable preview after the merge.
 
+### 3b. WS-E4 — Continuous integration 🔄 (validated locally; PR pending)
+
+Branch `ci/ws-e4-github-actions`. `.github/workflows/ci.yml` runs on pull requests, pushes to `main` and manual dispatch, with `permissions: contents: read` and `persist-credentials: false`:
+
+| Job | What it does | Blocking |
+|---|---|---|
+| Backend tests | Python 3.11, pip cache, CPU-only `torch==2.15.0`, `pytest -q tests` (offline fakes; no DB or secrets) | yes |
+| pip-audit (step) | Audits the installed backend environment | report only |
+| Frontend | Node 22, `npm ci` (fails on lockfile drift), `npm run lint`, `npm run typecheck`, `npm run build` | yes |
+| Secret scan | gitleaks 8.21.2 over the full history, redacted output | yes |
+| npm audit | `npm audit --omit=dev` | report only |
+
+Also: `typecheck` script added to `package.json` (E4-4). E4-3 (ruff) is deferred to WS-I so this PR stays free of code reformatting.
+
+**Local validation (2026-12-08, clean worktree of `main` with no untracked files):** backend **942 passed**; `npm ci` succeeds; lint 0 errors / 10 warnings; typecheck 0 errors; build succeeds; workflow YAML parses. `npm audit` reports advisories in axios, follow-redirects, vite, @tanstack/react-start, @tanstack/start-server-core, seroval, js-yaml and source-map-js; these go to WS-B4. Not yet verified: the first run on GitHub, and gitleaks over the history (gitleaks and Docker aren't available locally).
+
+**First CI run failed at `npm ci`: `Missing: lru-cache@11.5.4 from lock file`.** Root cause: `unstorage@2.0.0-alpha.7` (nested under `nitro`) has an optional peer dependency `lru-cache@^11.2.6`, but the lockfile only had the hoisted `lru-cache@5.1.1`, so the tree was invalid (`npm ls` reported `ELSPROBLEMS`). npm 11, used locally, tolerates this in `npm ci`; npm 10, which ships with Node 22 in CI, does not. Fix: commit `9bb3b54` (owner) adds `node_modules/nitro/node_modules/lru-cache@11.5.4` (optional peer) to the lockfile; this matches exactly what `npm@10.9.2 install --package-lock-only` generates (same integrity hash). No version upgrades; `package.json` and `bun.lock` unchanged. Verified from a clean worktree: `npm ci` passes under npm 10.9.2, `npm ls --all` is valid, lint 0 errors, typecheck 0 errors, build succeeds, backend 942 passed.
+
 ## 4. Pending workstreams
 
 | WS | Name | Priority | Status |
 |---|---|---|---|
-| WS-D | Frontend data honesty | P0 | Implemented and validated; PR open; merge waits for owner approval of D-2/D-3 (see §3a) |
-| WS-E4 | Continuous integration | P1 | Not started (needs npm-vs-bun decision) |
+| WS-E4 | Continuous integration | P1 | Implemented and validated locally; PR pending (see §3b) |
 | WS-G | Visual search performance & safety | P1 | Not started |
 | WS-B4 | Auth hardening & dependency upgrades | P1 | Not started |
 | WS-B3 | Abuse protection | P1 | Not started |
@@ -169,12 +186,14 @@ New from this audit (details and IDs in MASTER_ROADMAP §4):
 | 2026-11-30 | WS-B2 diff review accepted. Stylist pass-through tests added on request. Standalone scripts (`check_*`, `create_hm_embeddings`) losing the "MongoDB connected" line is accepted; no logging setup added to scripts | Owner |
 | 2026-11-30 | Execution mission issued. Workstream order set by the owner: WS-B2 → WS-D → WS-E4 → WS-G → WS-B4 → WS-B3 → WS-H → WS-K → WS-I → WS-L → WS-C → WS-J → WS-M. Git checkpoints stay under the owner's explicit control for every step | Owner |
 | 2026-12-08 | Autonomous execution mode issued: routine git steps (branch, commit, push, PR, CI fixes, merge when safety gates pass) no longer need per-step approval. Protected operations and open product decisions still go to the owner | Owner |
+| 2026-12-08 | D-2 and D-3 approved (mock data only with `VITE_USE_MOCKS=true` and a Demo mode banner; fabricated metrics removed). Package manager: npm | Owner |
+| 2026-12-08 | `bun.lock` kept (likely Lovable-maintained); `package-lock.json` is authoritative for CI | Implementation |
 | 2026-11-30 | Continue Phase 1 workstream IDs (WS-B/C/D/E) for unfinished planned work; new workstreams start at WS-G | Audit (proposed) |
 
 ## 7. Open questions for the owner
 
-1. **Package manager:** npm or bun? (blocks WS-E4 and WS-K; both lockfiles are present.)
-2. **Mock fallback:** approve D-2 (pages show errors when the backend is down unless `VITE_USE_MOCKS=true`)?
+1. ~~**Package manager:** npm or bun?~~ Answered 2026-12-08: **npm**.
+2. ~~**Mock fallback:** approve D-2?~~ Answered 2026-12-08: D-2 and D-3 approved.
 3. ~~**Input limits:** approve the B2-1 limits?~~ Answered 2026-11-30: approved with conditions (see §3 and §6).
 4. **Search v2 default (H-4):** ready to review promoting v2 + flags to default?
 
@@ -187,10 +206,10 @@ New from this audit (details and IDs in MASTER_ROADMAP §4):
 | Unique email index fails on existing duplicates | Low–Med | Read-only duplicate report first; never merge or delete accounts |
 | Tightened validation rejects a real client | Low | Generous limits; check frontend payloads before merging |
 | Dependency advisories are real but unconfirmed | Medium | Run `pip-audit` in WS-E4/B4 before acting |
-| No CI: regressions depend on manual runs | High until WS-E4 | Run `pytest -q tests` from `backend/` before every PR |
+| No CI: regressions depend on manual runs | Low once WS-E4 merges | CI runs on every PR; making it a required check is the owner's branch-protection setting |
+| `bun.lock` drifts from `package-lock.json` | Medium | CI uses npm only; `bun.lock` is kept because Lovable appears to maintain it (`bunfig.toml`) |
 
 ## 9. Next tasks
 
-1. **WS-D:** owner approves D-2/D-3 (§7 Q2), then merge the open PR and verify after the merge.
-2. Owner answers the package-manager question (§7 Q1), which blocks WS-E4 and WS-K.
-3. Then WS-E4 → WS-G → WS-B4 → WS-B3 → … in the owner's order (§6).
+1. **WS-E4:** open the PR, confirm the first CI run is green (and that a failing test turns it red), merge, then verify after the merge.
+2. Then WS-G → WS-B4 → WS-B3 → WS-H → WS-K → … in the owner's order (§6).
