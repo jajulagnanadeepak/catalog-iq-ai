@@ -299,7 +299,7 @@ but not finished); new workstreams start at WS-G.
 
 ### WS-G — Visual search performance & safety (P1)
 
-> **Status 2026-12-08:** G-1 merged (PR #47, `5222578`, CI green on `main`) (CLIP load/inference and image decoding via `asyncio.to_thread`; catalogue fetches concurrent with a semaphore of 8, 5 s per-request timeout, 20 s total deadline, no redirects, http(s) only, 8 MB body cap; 40 MP dimension guard on upload (413) and catalogue images). G-2 deferred (P2, new artefact).
+> **Status 2026-12-08:** G-1 merged (PR #47, `5222578`, CI green on `main`) (CLIP load/inference and image decoding via `asyncio.to_thread`; catalogue fetches concurrent with a semaphore of 8, 5 s per-request timeout, 20 s total deadline, no redirects, http(s) only, 8 MB body cap; 40 MP dimension guard on upload (413) and catalogue images). G-2 done in reduced form (in-process cache; see below).
 
 **G-1 · Move CLIP work off the event loop and bound it** — P1
 - **Problem:** P-01. **Solution:** `asyncio.to_thread` for model load and embedding; fetch catalogue images concurrently with a bounded semaphore and a short total deadline; set `Image.MAX_IMAGE_PIXELS` and reject oversized dimensions (S-09); `follow_redirects=False` or same-host only.
@@ -307,6 +307,8 @@ but not finished); new workstreams start at WS-G.
 - **Acceptance:** a concurrent `/health/live` request returns promptly while a visual search runs (test with a slow fake).
 
 **G-2 · Precompute catalogue image embeddings** — P2
+
+> **Reassessed 2026-12-09 (done in reduced form):** visual search compares against at most the 12 store products, so a precomputed artefact (build step, storage, invalidation when images change) is not justified. Instead `routes/visual_search.py` caches each catalogue image's CLIP embedding in process (keyed by URL, 1 h TTL, ≤ 1,000 entries): after the first search no catalogue images are downloaded. A stored artefact remains the right design if the store catalogue grows to thousands of items.
 - **Solution:** offline script (dry-run default, like `create_hm_embeddings.py`) writes image vectors; the endpoint embeds only the upload. Removes per-request downloads entirely.
 - **Deps:** G-1. **Risk:** Medium (new artefact).
 
@@ -409,15 +411,15 @@ Original scope: server-side cart and orders, inventory, checkout without real pa
 1. **WS-B2**: request hardening ✅ merged (PR #43, `41b6eed`); B2-3 still open
 2. **WS-D**: frontend correctness and honest data (D-1 … D-5) ✅ merged (PR #44, `9b3895e`)
 3. **WS-E4**: CI pipeline ✅ merged (PR #45, `35582a1`)
-4. **WS-G**: visual search performance ✅ G-1 merged (PR #47, `5222578`); G-2 deferred
-5. **WS-B4**: dependency and database security ✅ merged (PR #50 `d376e88`, PR #52 `6179a34`); B4-5 → WS-M
-6. **WS-B3**: rate limiting and security headers ✅ merged (PR #53)
-7. **WS-H**: search and intent quality
-8. **WS-K**: frontend automated tests
-9. **WS-I**: remaining backend cleanup
-10. **WS-L**: documentation
-11. **WS-C**: unified catalogue
-12. **WS-J**: deployment and production readiness
-13. **WS-M**: advanced commerce features
+4. **WS-G**: visual search performance ✅ G-1 merged (PR #47, `5222578`); G-2 done in reduced form (in-process embedding cache, WS-L PR)
+5. **WS-B4**: dependency and database security ✅ merged (PR #50 `d376e88`, PR #52 `6179a34`); B4-5 → WS-M ✅
+6. **WS-B3**: rate limiting and security headers ✅ merged (PR #53, `95024cb`)
+7. **WS-H**: search and intent quality ✅ merged (PR #54, `016fe12`)
+8. **WS-K**: frontend automated tests ✅ merged (PR #55, `f5b97d7`)
+9. **WS-I**: backend cleanup ✅ merged (PR #56, `2bce5a2`); I-1/I-2 deferred
+10. **WS-L**: documentation ✅ this PR (README, backend/README, DEPLOYMENT.md, SECURITY.md)
+11. **WS-C**: unified catalogue ✅ merged (PR #57, `3c5b5bb`); C-2 `--apply` awaits owner review
+12. **WS-J**: deployment readiness ✅ merged (PR #58, `86e7000`); J-5 needs the owner
+13. **WS-M**: advanced commerce ✅ merged (PR #59, `07af73c`); LLM copilot and feedback loop deferred
 
 Each workstream follows the checkpoint workflow in `PROJECT_PROGRESS.md` §9, with every git step individually approved. The audit's original order put WS-E4 before WS-D; the owner's order is used. The one dependency to handle is that WS-D comes before the frontend test framework (WS-K). See the WS-D scope for how it is validated in the meantime.

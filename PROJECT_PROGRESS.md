@@ -5,7 +5,7 @@ Living status document. The prioritised backlog lives in
 done, what is in progress, results, decisions and risks. Historical detail for
 Phase 1 is in `PHASE1_PLAN.md` and `backend/eval/BASELINE.md`.
 
-**Last updated:** 2026-12-08 · **`main`:** `9b3895e` · **Tests:** 942 backend passing on `main`
+**Last updated:** 2026-12-09 · **`main`:** `07af73c` · **Tests:** 1,051 backend + 57 frontend passing
 
 ---
 
@@ -13,12 +13,10 @@ Phase 1 is in `PHASE1_PLAN.md` and `backend/eval/BASELINE.md`.
 
 | | |
 |---|---|
-| Branch | `main` |
-| HEAD (`main`) | `d376e88` — Merge PR #50 (WS-B4), in sync with `origin/main` |
-| Working tree | Clean |
+| Branch | `main` @ `07af73c` (Merge PR #59, WS-M), CI green |
 | Deployment | Not publicly deployed (owner-confirmed 2026-11-30) |
-| Current workstream | **WS-B3** — Rate limiting & security headers (not started). WS-B4: B4-1, B4-4, S-10 merged (PR #50, `d376e88`; 963 tests, pip-audit clean); B4-2, B4-3 await owner approval |
-| Next workstream | WS-H (search & intent correctness) |
+| Current workstream | **WS-L** documentation and G-2 reassessment, then the full-app run and final audit |
+| Final report | `PROJECT_COMPLETION_REPORT.md` |
 
 ## 2. Verification results (2026-11-30, `main` @ `60e2824`)
 
@@ -144,21 +142,23 @@ Also: `typecheck` script added to `package.json` (E4-4). E4-3 (ruff) is deferred
 
 **First CI run failed at `npm ci`: `Missing: lru-cache@11.5.4 from lock file`.** Root cause: `unstorage@2.0.0-alpha.7` (nested under `nitro`) has an optional peer dependency `lru-cache@^11.2.6`, but the lockfile only had the hoisted `lru-cache@5.1.1`, so the tree was invalid (`npm ls` reported `ELSPROBLEMS`). npm 11, used locally, tolerates this in `npm ci`; npm 10, which ships with Node 22 in CI, does not. Fix: commit `9bb3b54` (owner) adds `node_modules/nitro/node_modules/lru-cache@11.5.4` (optional peer) to the lockfile; this matches exactly what `npm@10.9.2 install --package-lock-only` generates (same integrity hash). No version upgrades; `package.json` and `bun.lock` unchanged. Verified from a clean worktree: `npm ci` passes under npm 10.9.2, `npm ls --all` is valid, lint 0 errors, typecheck 0 errors, build succeeds, backend 942 passed.
 
-## 4. Pending workstreams
+## 4. Workstream status
 
-| WS | Name | Priority | Status |
-|---|---|---|---|
-| WS-E4 | Continuous integration | P1 | ✅ Merged (PR #45, `35582a1`); CI green on `main` |
-| WS-G | Visual search performance & safety | P1 | Not started |
-| WS-B4 | Auth hardening & dependency upgrades | P1 | Not started |
-| WS-B3 | Abuse protection | P1 | Not started |
-| WS-H | Search & intent correctness | P2 | Not started |
-| WS-C | Unified catalogue | P2 | Not started (high risk, owner decisions) |
-| WS-I | Backend structure & tech debt | P2 | Not started |
-| WS-J | Observability & deployment readiness | P2 | Not started |
-| WS-K | Frontend quality & tests | P2 | Not started |
-| WS-L | Documentation consolidation | P2 | Not started |
-| WS-M | Commerce & AI features | P3 | Not started |
+| WS | Name | Status |
+|---|---|---|
+| WS-B2 | Request hardening | ✅ PR #43 |
+| WS-D | Frontend data honesty | ✅ PR #44 |
+| WS-E4 | Continuous integration | ✅ PR #45 |
+| WS-G | Visual search performance | ✅ G-1 PR #47; G-2 in-process embedding cache (WS-L PR) |
+| WS-B4 | Auth hardening & dependencies | ✅ PRs #50, #52 (PyJWT, unique email index, token versioning, logout) |
+| WS-B3 | Abuse protection | ✅ PR #53 (rate limits, headers, CORS, prod hardening) |
+| WS-H | Search & intent quality | ✅ PR #54 (word-boundary intents, v2 default, copilot v2, top_k) |
+| WS-K | Frontend tests | ✅ PR #55 (Vitest page tests in CI) |
+| WS-I | Backend cleanup | ✅ PR #56 (request IDs, generic 500s); I-1/I-2 deferred |
+| WS-C | Unified catalogue | ✅ PR #57 (CatalogItem, unified lookup, migration 001 dry-run only) |
+| WS-J | Deployment readiness | ✅ PR #58 (JSON logs, Dockerfile, compose, CI image smoke test) |
+| WS-M | Commerce & RBAC | ✅ PR #59 (cart, demo orders, inventory, admin) |
+| WS-L | Documentation | In PR (README, backend/README, DEPLOYMENT.md, SECURITY.md) |
 
 ## 5. Known issues
 
@@ -213,6 +213,5 @@ New from this audit (details and IDs in MASTER_ROADMAP §4):
 
 ## 9. Next tasks
 
-1. **WS-G:** G-1 merged (PR #47, `5222578`); G-2 (precomputed catalogue image embeddings) deferred until the catalogue grows (WS-C).
-2. Owner: consider making the CI jobs required checks in branch protection; optionally confirm a failing test turns CI red.
-3. Then → WS-B4 → WS-B3 → WS-H → WS-K → … in the owner's order (§6).
+1. Merge WS-L; run the full application end to end; write `PROJECT_COMPLETION_REPORT.md`.
+2. Owner decisions still open: C-2 `--apply` (report hash `cd53893d24762ec4`), J-5 (`articles.csv` to LFS), an LLM-backed copilot (paid provider), making the CI jobs required checks in branch protection.
