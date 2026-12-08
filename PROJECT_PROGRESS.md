@@ -5,7 +5,7 @@ Living status document. The prioritised backlog lives in
 done, what is in progress, results, decisions and risks. Historical detail for
 Phase 1 is in `PHASE1_PLAN.md` and `backend/eval/BASELINE.md`.
 
-**Last updated:** 2026-12-09 · **`main`:** `07af73c` · **Tests:** 1,051 backend + 57 frontend passing
+**Last updated:** 2026-12-09 · **`main`:** `08f85c3` · **Tests:** 1,061 backend + 57 frontend passing; npm/pip audits clean
 
 ---
 
@@ -15,7 +15,7 @@ Phase 1 is in `PHASE1_PLAN.md` and `backend/eval/BASELINE.md`.
 |---|---|
 | Branch | `main` @ `07af73c` (Merge PR #59, WS-M), CI green |
 | Deployment | Not publicly deployed (owner-confirmed 2026-11-30) |
-| Current workstream | **WS-L** documentation and G-2 reassessment, then the full-app run and final audit |
+| Current workstream | None: roadmap complete; full-app run and final audit done (PRs #61, #62) |
 | Final report | `PROJECT_COMPLETION_REPORT.md` |
 
 ## 2. Verification results (2026-11-30, `main` @ `60e2824`)
@@ -158,7 +158,9 @@ Also: `typecheck` script added to `package.json` (E4-4). E4-3 (ruff) is deferred
 | WS-C | Unified catalogue | ✅ PR #57 (CatalogItem, unified lookup, migration 001 dry-run only) |
 | WS-J | Deployment readiness | ✅ PR #58 (JSON logs, Dockerfile, compose, CI image smoke test) |
 | WS-M | Commerce & RBAC | ✅ PR #59 (cart, demo orders, inventory, admin) |
-| WS-L | Documentation | In PR (README, backend/README, DEPLOYMENT.md, SECURITY.md) |
+| WS-L | Documentation | ✅ PR #60 |
+| — | Full-app run fixes | ✅ PR #61 (startup index conflict, coat/Overcoat, currency words, stylist reason) |
+| — | npm advisories | ✅ PR #62 (12 → 0, incl. TanStack Start XSS) |
 
 ## 5. Known issues
 
@@ -213,5 +215,5 @@ New from this audit (details and IDs in MASTER_ROADMAP §4):
 
 ## 9. Next tasks
 
-1. Merge WS-L; run the full application end to end; write `PROJECT_COMPLETION_REPORT.md`.
+1. Done: see `PROJECT_COMPLETION_REPORT.md`.
 2. Owner decisions still open: C-2 `--apply` (report hash `cd53893d24762ec4`), J-5 (`articles.csv` to LFS), an LLM-backed copilot (paid provider), making the CI jobs required checks in branch protection.
