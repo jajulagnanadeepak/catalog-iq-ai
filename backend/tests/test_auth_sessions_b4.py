@@ -66,8 +66,9 @@ class FakeUsers:
         return Cursor([{"_id": e, "count": c} for e, c in counts.items() if c > 1])
 
     async def create_index(self, key, unique=False, name=None):
-        self.indexes.append((key, unique, name))
-        self.unique_email = unique and key == "email"
+        if key == "email":
+            self.indexes.append((key, unique, name))
+            self.unique_email = unique
 
 
 @pytest.fixture
@@ -175,7 +176,7 @@ def test_invalid_tv_claim_rejected(api):
 
 def test_index_created_when_no_duplicates():
     users = FakeUsers([{"email": "a@x.com"}, {"email": "b@x.com"}])
-    asyncio.run(ensure_user_indexes({"users": users}))
+    asyncio.run(ensure_user_indexes({"users": users, "orders": FakeUsers()}))
     assert users.indexes == [("email", True, "email_unique")]
 
 
@@ -192,7 +193,7 @@ def test_startup_refuses_loudly_on_duplicates(caplog):
 def test_duplicate_signup_race_returns_409(api, monkeypatch):
     """The pre-check misses a concurrent insert; the unique index answers 409."""
     client, users = api
-    asyncio.run(ensure_user_indexes({"users": users}))
+    asyncio.run(ensure_user_indexes({"users": users, "orders": FakeUsers()}))
     signup(client)
 
     real_find_one = users.find_one

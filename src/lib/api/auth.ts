@@ -7,6 +7,7 @@ export interface UserProfile {
   preferred_size?: string | null;
   style_keywords?: string | null;
   is_active?: boolean;
+  role?: "customer" | "admin";
 }
 
 export interface LoginPayload {

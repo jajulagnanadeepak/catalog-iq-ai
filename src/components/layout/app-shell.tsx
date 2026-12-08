@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { LogIn, LogOut, Menu, User, UserRound } from "lucide-react";
+import { LogIn, LogOut, Menu, Package, ShieldCheck, User, UserRound } from "lucide-react";
+import { CartSheet } from "@/components/cart/cart-sheet";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet";
@@ -72,6 +73,7 @@ export function AppShell({
 
           <div className="flex items-center gap-2">
             {actions}
+            <CartSheet />
             <ThemeToggle />
 
             {isAuthenticated ? (
@@ -109,6 +111,20 @@ export function AppShell({
                       <span>Dashboard</span>
                     </Link>
                   </DropdownMenuItem>
+                  <DropdownMenuItem asChild>
+                    <Link to="/orders" className="flex items-center gap-2 cursor-pointer">
+                      <Package className="size-4" />
+                      <span>Orders</span>
+                    </Link>
+                  </DropdownMenuItem>
+                  {user?.role === "admin" && (
+                    <DropdownMenuItem asChild>
+                      <Link to="/admin" className="flex items-center gap-2 cursor-pointer">
+                        <ShieldCheck className="size-4" />
+                        <span>Admin</span>
+                      </Link>
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     onClick={handleLogout}

@@ -41,3 +41,5 @@ async def ensure_user_indexes(db) -> None:
         logger.critical(message)
         raise DuplicateEmailsError(message)
     await users.create_index("email", unique=True, name=EMAIL_INDEX_NAME)
+    # WS-M: order history lookups.
+    await db["orders"].create_index([("user_id", 1), ("created_at", -1)], name="user_orders_idx")

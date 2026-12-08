@@ -1,15 +1,61 @@
-import { useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { toast } from "sonner";
 import { Minus, Plus, ShoppingBag, Trash2, ArrowRight } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { useCart } from "@/lib/store/cart-wishlist";
+import { useAuth } from "@/components/auth-context";
+import { placeOrder, putServerCart } from "@/lib/api/commerce";
+import { getApiErrorMessage } from "@/lib/api/errors";
+import { getShoppingSessionId } from "@/lib/api/tracking";
 
 export function CartSheet() {
   const { items, count, total, updateQuantity, removeItem, clear } = useCart();
   const [isOpen, setIsOpen] = useState(false);
+  const [placing, setPlacing] = useState(false);
+  const { isAuthenticated } = useAuth();
+  const navigate = useNavigate();
+
+  // WS-M: keep the server-side cart in step for signed-in users (best effort;
+  // the local cart stays usable offline). Debounced to one PUT per change burst.
+  const lines = items.map((i) => ({ product_id: i.product.id, quantity: i.quantity }));
+  const linesKey = JSON.stringify(lines);
+  const firstSync = useRef(true);
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    if (firstSync.current) {
+      firstSync.current = false;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void putServerCart(JSON.parse(linesKey) as typeof lines).catch(() => undefined);
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [linesKey, isAuthenticated]);
+
+  async function checkout() {
+    if (!isAuthenticated) {
+      setIsOpen(false);
+      toast.info("Log in to place a demo order.");
+      void navigate({ to: "/login" });
+      return;
+    }
+    setPlacing(true);
+    try {
+      const order = await placeOrder(lines, getShoppingSessionId());
+      clear();
+      setIsOpen(false);
+      toast.success(`Demo order placed (${order.items.length} items). No payment was taken.`);
+      void navigate({ to: "/orders" });
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, "Could not place the order. Please try again."));
+    } finally {
+      setPlacing(false);
+    }
+  }
 
   const formattedTotal = new Intl.NumberFormat("en-US", {
     style: "currency",
@@ -157,7 +203,7 @@ export function CartSheet() {
                 <span className="font-bold text-foreground text-base">{formattedTotal}</span>
               </div>
               <p className="text-[11px] text-muted-foreground">
-                Taxes and shipping calculated at checkout.
+                Demo checkout: prices are confirmed by the server and no payment is taken.
               </p>
 
               <div className="grid grid-cols-2 gap-2 pt-1">
@@ -167,11 +213,10 @@ export function CartSheet() {
                 <Button
                   size="sm"
                   className="gap-1.5"
-                  onClick={() => {
-                    setIsOpen(false);
-                  }}
+                  disabled={placing}
+                  onClick={() => void checkout()}
                 >
-                  <span>Checkout</span>
+                  <span>{placing ? "Placing…" : "Checkout"}</span>
                   <ArrowRight className="size-3.5" />
                 </Button>
               </div>
