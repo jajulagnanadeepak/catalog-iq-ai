@@ -347,6 +347,8 @@ but not finished); new workstreams start at WS-G.
 
 ### WS-I — Backend structure & tech debt (P2)
 
+> **Status 2026-12-09:** I-3 (timezone-aware `created_at`), I-4 (`X-Request-ID` on every response; unhandled errors → generic 500 `{detail, request_id}`, traceback logged with the ID), I-5 (on-demand client creation in `get_database()` logged as a warning) implemented on `refactor/ws-i-backend-cleanup`. **I-1 and I-2 intentionally deferred:** both are pure file moves with no behaviour change, and the route tests patch module internals (`routes.visual_search.load_clip`, `routes.semantic_search.active_reranker`, …), so moving code would mostly rewrite tests for no user-visible gain. Revisit together with WS-C's catalogue service. T-03 (retire v1 reranker) kept: v1 is the documented rollback for the v2 default.
+
 - **I-1** Move business logic out of `budget_optimizer.py`, `stylist.py`, `seasonal.py`, `visual_search.py` into services (T-04). No behaviour change; existing route tests are the guard.
 - **I-2** Consolidate `api/v1/` and `routes/` into one package (T-02). Pure move; URLs unchanged.
 - **I-3** Replace `datetime.utcnow()` with timezone-aware UTC (T-05).
@@ -363,7 +365,7 @@ but not finished); new workstreams start at WS-G.
 
 ### WS-K — Frontend quality & tests (P2)
 
-> **Status 2026-12-09:** K-1 (Vitest 5 + Testing Library + jsdom, `npm test`, CI step) and K-2 (API layer unit tests) done; plus 40 page/journey tests that mount the **real route tree** in a memory router with a fake axios adapter: landing, login/signup/profile, dashboard, search (results, loading, empty, error + retry, open product), product details (not-found, error after retries, out-of-stock, add to cart + tracking), copilot, stylist, budget, seasonal, visual search, sidebar navigation and 404. Found and fixed: the profile form pre-filled invented preferences (`M`, `minimal, modern, neutral`) that saving would persist. K-3 (OpenAPI-generated types) and K-5 (Playwright against a live backend) deferred; K-4 partly covered (tests query by label/role).
+> **Status 2026-12-09:** K-1 (Vitest 5 + Testing Library + jsdom, `npm test`, CI step) and K-2 (API layer unit tests) done; plus 40 page/journey tests that mount the **real route tree** in a memory router with a fake axios adapter: landing, login/signup/profile, dashboard, search (results, loading, empty, error + retry, open product), product details (not-found, error after retries, out-of-stock, add to cart + tracking), copilot, stylist, budget, seasonal, visual search, sidebar navigation and 404. Found and fixed: the profile form pre-filled invented preferences (`M`, `minimal, modern, neutral`) that saving would persist. K-3 (OpenAPI-generated types) and K-5 (Playwright against a live backend) deferred; K-4 partly covered (tests query by label/role). Merged in PR #55 (`f5b97d7`). **WS-K complete** (K-3/K-5 deferred).
 
 - **K-1** Add Vitest + Testing Library (🔒 new dev dependencies; must respect the Lovable toolchain and the chosen lockfile).
 - **K-2** Unit tests for `services.ts` mappers (`mapApiProduct`, `normalizeProduct`) and the not-found path from D-1.

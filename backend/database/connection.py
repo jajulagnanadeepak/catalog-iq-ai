@@ -91,6 +91,8 @@ def get_database() -> AsyncIOMotorDatabase:
             socketTimeoutMS=10000,
         )
 
-        logger.info("MongoDB client recreated: %s", settings.database_name)
+        # Normally the client is opened once at startup. Reaching this means
+        # it was never opened (scripts, tests) or was closed (dev reload).
+        logger.warning("MongoDB client (re)created on demand: %s", settings.database_name)
 
     return _client[settings.database_name]

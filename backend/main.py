@@ -21,6 +21,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from config import settings
+from core.request_context import RequestIdMiddleware, unhandled_exception_handler
 from core.security_headers import SecurityHeadersMiddleware
 from database.connection import connect_db, close_db, get_database
 from search import (
@@ -87,6 +88,7 @@ def create_app() -> FastAPI:
     )
 
     app.add_middleware(SecurityHeadersMiddleware)
+    app.add_middleware(RequestIdMiddleware)
 
     # ---------------- CORS ----------------
 
@@ -125,6 +127,8 @@ def create_app() -> FastAPI:
     app.add_exception_handler(
         RequestValidationError, request_validation_exception_handler
     )
+    # WS-I I-4: generic 500 body with a request ID; details only in the log.
+    app.add_exception_handler(Exception, unhandled_exception_handler)
 
     @app.exception_handler(SearchUnavailableError)
     async def search_unavailable_handler(
