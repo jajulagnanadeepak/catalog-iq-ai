@@ -59,6 +59,18 @@ export async function signupUser(payload: SignupPayload): Promise<{ access_token
   return response.data;
 }
 
+/** Revokes every token for this account server-side (best effort), then
+ * forgets the local token. Local logout never fails on a network error. */
+export async function logoutUser(): Promise<void> {
+  try {
+    if (getToken()) await apiClient.post("/auth/logout");
+  } catch {
+    // Offline or token already invalid: the local token is still cleared.
+  } finally {
+    clearToken();
+  }
+}
+
 export async function fetchCurrentUser(): Promise<UserProfile> {
   const response = await apiClient.get<UserProfile>("/auth/me");
   return response.data;

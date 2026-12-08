@@ -1,0 +1,43 @@
+"""WS-B4 B4-2: unique index on users.email (S-04).
+
+Startup first looks for duplicate emails (read-only). If any exist it refuses
+to start with a clear error instead of creating a half-built index; accounts
+are never merged or deleted automatically. Run
+``python -m scripts.check_user_duplicates`` to list them.
+"""
+
+import logging
+
+logger = logging.getLogger("catalogiq.users")
+
+EMAIL_INDEX_NAME = "email_unique"
+
+
+class DuplicateEmailsError(RuntimeError):
+    """Duplicate users.email values prevent the unique index."""
+
+
+async def find_duplicate_emails(users) -> list[dict]:
+    """Return [{"email": ..., "count": n}] for emails held by >1 user (read-only)."""
+    pipeline = [
+        {"$group": {"_id": "$email", "count": {"$sum": 1}}},
+        {"$match": {"count": {"$gt": 1}}},
+        {"$sort": {"count": -1}},
+    ]
+    rows = await users.aggregate(pipeline).to_list(length=None)
+    return [{"email": r["_id"], "count": r["count"]} for r in rows]
+
+
+async def ensure_user_indexes(db) -> None:
+    users = db["users"]
+    duplicates = await find_duplicate_emails(users)
+    if duplicates:
+        # Count only: emails are personal data and stay out of the logs.
+        message = (
+            f"{len(duplicates)} email address(es) belong to more than one user; "
+            "the unique users.email index cannot be created. Resolve them manually "
+            "(python -m scripts.check_user_duplicates lists them) and restart."
+        )
+        logger.critical(message)
+        raise DuplicateEmailsError(message)
+    await users.create_index("email", unique=True, name=EMAIL_INDEX_NAME)

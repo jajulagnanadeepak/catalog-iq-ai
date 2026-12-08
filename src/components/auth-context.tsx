@@ -4,6 +4,7 @@ import {
   fetchCurrentUser,
   getToken,
   loginUser,
+  logoutUser,
   signupUser,
   updateCurrentUserProfile,
   type LoginPayload,
@@ -81,8 +82,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = () => {
-    clearToken();
     setUser(null);
+    void logoutUser();
   };
 
   return (

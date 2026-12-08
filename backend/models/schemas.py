@@ -50,6 +50,8 @@ class TokenResponse(BaseModel):
 class TokenData(BaseModel):
     user_id: Optional[str] = None
     email: Optional[str] = None
+    # Token version (WS-B4 B4-3). Tokens issued before it existed count as 0.
+    token_version: int = 0
 
 
 class UserProfile(BaseModel):

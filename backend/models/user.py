@@ -21,3 +21,5 @@ class UserInDB(BaseModel):
     hashed_password: str
     created_at: datetime = Field(default_factory=datetime.utcnow)
     is_active: bool = True
+    # Bumped by /auth/logout: every token with an older version stops working.
+    token_version: int = 0
