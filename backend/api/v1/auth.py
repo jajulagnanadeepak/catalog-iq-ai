@@ -128,6 +128,7 @@ async def get_me(
         preferred_size=user.get("preferred_size"),
         style_keywords=user.get("style_keywords"),
         is_active=user.get("is_active", True),
+        role=user.get("role") if user.get("role") in ("customer", "admin") else "customer",
     )
 
 
@@ -176,6 +177,7 @@ async def update_profile(
         preferred_size=user.get("preferred_size"),
         style_keywords=user.get("style_keywords"),
         is_active=user.get("is_active", True),
+        role=user.get("role") if user.get("role") in ("customer", "admin") else "customer",
     )
 
 

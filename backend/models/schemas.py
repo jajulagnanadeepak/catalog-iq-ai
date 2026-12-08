@@ -52,6 +52,9 @@ class TokenData(BaseModel):
     email: Optional[str] = None
     # Token version (WS-B4 B4-3). Tokens issued before it existed count as 0.
     token_version: int = 0
+    # Set by get_required_user from the users collection (WS-M / B4-5); a
+    # role claim inside a token is never trusted.
+    role: str = "customer"
 
 
 class UserProfile(BaseModel):
@@ -61,6 +64,7 @@ class UserProfile(BaseModel):
     preferred_size: Optional[str] = None
     style_keywords: Optional[str] = None
     is_active: bool = True
+    role: str = "customer"
 
 
 class UpdateProfileRequest(BaseModel):

@@ -59,7 +59,7 @@ async def get_required_user(
         raise _unauthorized()
 
     user = await db["users"].find_one(
-        user_query(token_data.user_id), {"is_active": 1, "token_version": 1}
+        user_query(token_data.user_id), {"is_active": 1, "token_version": 1, "role": 1}
     )
     if not user or user.get("token_version", 0) != token_data.token_version:
         raise _unauthorized("Session is no longer valid. Please log in again.")
@@ -68,4 +68,18 @@ async def get_required_user(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="This account is inactive. Please contact support.",
         )
-    return token_data
+    role = user.get("role")
+    return token_data.model_copy(update={"role": role if role in ROLES else "customer"})
+
+
+ROLES = {"customer", "admin"}
+
+
+async def require_admin(
+    user: Annotated[TokenData, Depends(get_required_user)],
+) -> TokenData:
+    """WS-M / B4-5: admin-only routes. Roles are granted only via
+    ``python -m scripts.grant_admin`` (never through the API)."""
+    if user.role != "admin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin access required.")
+    return user

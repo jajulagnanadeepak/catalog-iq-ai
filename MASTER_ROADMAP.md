@@ -390,7 +390,11 @@ but not finished); new workstreams start at WS-G.
 
 ### WS-M — Commerce & AI features (P3, Phase 2/3)
 
-Not started; requires WS-C. Server-side cart and orders, inventory, checkout without real payments (demo only, per Phase 1 condition 10), admin catalogue tools behind RBAC, an optional LLM-backed copilot with a provider abstraction, timeouts, cost limits and output validation, and an online search-quality feedback loop. Each item needs its own design and owner approval.
+> **Status 2026-12-09:** implemented on `feat/ws-m-commerce`.
+> - **Done:** server-side cart (`GET/PUT /api/cart`, merged with the local cart at login), demo checkout (`POST /api/orders`; server prices only, store products only, `payment_status: not_charged_demo`, records a server-side `purchase` intent event), order history (`/api/orders`, `/orders` page), inventory (`inventory` collection, atomic conditional decrements, rollback on a failed order; untracked = unlimited while in stock), and **RBAC (B4-5)**: `role` read from the DB on every request (token claims ignored), `require_admin`, `/api/admin/{orders,inventory}`, `/admin` page, roles granted only by `python -m scripts.grant_admin <email>` (bumps `token_version`). 15 backend tests (mongomock-motor) + 4 frontend tests.
+> - **Deferred:** LLM-backed copilot (needs a paid provider key and owner approval of cost limits; the rule-based copilot stays) and the online search-quality feedback loop (needs real traffic to evaluate).
+
+Original scope: server-side cart and orders, inventory, checkout without real payments (demo only, per Phase 1 condition 10), admin catalogue tools behind RBAC, an optional LLM-backed copilot with a provider abstraction, timeouts, cost limits and output validation, and an online search-quality feedback loop. Each item needs its own design and owner approval.
 
 ## 7. Cross-cutting gap summaries
 
@@ -407,7 +411,7 @@ Not started; requires WS-C. Server-side cart and orders, inventory, checkout wit
 3. **WS-E4**: CI pipeline ✅ merged (PR #45, `35582a1`)
 4. **WS-G**: visual search performance ✅ G-1 merged (PR #47, `5222578`); G-2 deferred
 5. **WS-B4**: dependency and database security ✅ merged (PR #50 `d376e88`, PR #52 `6179a34`); B4-5 → WS-M
-6. **WS-B3**: rate limiting and security headers
+6. **WS-B3**: rate limiting and security headers ✅ merged (PR #53)
 7. **WS-H**: search and intent quality
 8. **WS-K**: frontend automated tests
 9. **WS-I**: remaining backend cleanup
