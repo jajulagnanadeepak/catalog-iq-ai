@@ -13,7 +13,7 @@ from models.schemas import (
     UpdateProfileRequest,
 )
 from models.user import UserInDB
-from utils.security import hash_password, verify_password
+from utils.security import burn_password_check, hash_password, verify_password
 from utils.jwt import create_access_token
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
@@ -65,6 +65,8 @@ async def signup(body: SignupRequest, db: AsyncIOMotorDatabase = Depends(get_db)
 async def login(body: LoginRequest, db: AsyncIOMotorDatabase = Depends(get_db)):
     email = str(body.email).strip().lower()
     user = await db["users"].find_one({"email": email})
+    if not user:
+        burn_password_check(body.password)
 
     # Use the same error for unknown accounts and incorrect passwords.
     if not user or not verify_password(

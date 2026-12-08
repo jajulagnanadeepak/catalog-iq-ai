@@ -28,7 +28,13 @@ PATTERN = r"IntentService|intent_service|IntentPayload|IntentEntity|IntentResult
 
 
 def route_methods():
-    return {(route.path, method) for route in main.app.routes for method in getattr(route, "methods", ())}
+    # FastAPI >= 0.16x nests included routers, so app.routes is no longer flat;
+    # the OpenAPI schema is the public list of registered (path, method) pairs.
+    return {
+        (path, method.upper())
+        for path, ops in main.app.openapi()["paths"].items()
+        for method in ops
+    }
 
 
 def test_legacy_intent_returns_404():

@@ -96,7 +96,10 @@ class Settings(BaseSettings):
         alias="JWT_SECRET",
     )
 
-    jwt_algorithm: str = Field(default="HS256", alias="JWT_ALGORITHM")
+    # HMAC only (S-10): any other value fails at startup in every environment.
+    jwt_algorithm: Literal["HS256", "HS384", "HS512"] = Field(
+        default="HS256", alias="JWT_ALGORITHM"
+    )
     jwt_expire_minutes: int = Field(default=1440, alias="JWT_EXPIRE_MINUTES")
 
     # App
