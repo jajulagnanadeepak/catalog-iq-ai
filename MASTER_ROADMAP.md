@@ -295,6 +295,8 @@ but not finished); new workstreams start at WS-G.
 
 ### WS-G — Visual search performance & safety (P1)
 
+> **Status 2026-12-08:** G-1 implemented (CLIP load/inference and image decoding via `asyncio.to_thread`; catalogue fetches concurrent with a semaphore of 8, 5 s per-request timeout, 20 s total deadline, no redirects, http(s) only, 8 MB body cap; 40 MP dimension guard on upload (413) and catalogue images). G-2 deferred (P2, new artefact).
+
 **G-1 · Move CLIP work off the event loop and bound it** — P1
 - **Problem:** P-01. **Solution:** `asyncio.to_thread` for model load and embedding; fetch catalogue images concurrently with a bounded semaphore and a short total deadline; set `Image.MAX_IMAGE_PIXELS` and reject oversized dimensions (S-09); `follow_redirects=False` or same-host only.
 - **Risk:** Low–Med. **Files:** `routes/visual_search.py`, tests.
@@ -385,7 +387,7 @@ Not started; requires WS-C. Server-side cart and orders, inventory, checkout wit
 1. **WS-B2**: request hardening ✅ merged (PR #43, `41b6eed`); B2-3 still open
 2. **WS-D**: frontend correctness and honest data (D-1 … D-5) ✅ merged (PR #44, `9b3895e`)
 3. **WS-E4**: CI pipeline ✅ merged (PR #45, `35582a1`)
-4. **WS-G**: visual search performance
+4. **WS-G**: visual search performance 🔄 G-1 done, PR open; G-2 deferred
 5. **WS-B4**: dependency and database security
 6. **WS-B3**: rate limiting and security headers
 7. **WS-H**: search and intent quality

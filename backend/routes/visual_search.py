@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from io import BytesIO
 from functools import lru_cache
 
@@ -20,6 +21,32 @@ MAX_IMAGE_BYTES = 8 * 1024 * 1024
 ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP"}
 MAX_CATALOG_IMAGES = 100
 TOP_K = 8
+# Decompression-bomb guard (S-09): a small file can declare huge dimensions.
+# Checked from the header before any pixel data is decoded.
+MAX_IMAGE_PIXELS = 40_000_000
+# Catalogue fetches (P-01): bounded concurrency, short per-request timeout,
+# a total deadline for the whole batch, no redirects, capped body size.
+FETCH_CONCURRENCY = 8
+FETCH_TIMEOUT_SECONDS = 5.0
+FETCH_DEADLINE_SECONDS = 20.0
+MAX_CATALOG_IMAGE_BYTES = 8 * 1024 * 1024
+
+
+class ImageTooLargeError(ValueError):
+    """The image declares more pixels than MAX_IMAGE_PIXELS."""
+
+
+def decode_image(data: bytes) -> Image.Image:
+    """Decode bytes into an RGB image, refusing oversized dimensions first."""
+    with Image.open(BytesIO(data)) as img:
+        width, height = img.size
+        if width * height > MAX_IMAGE_PIXELS:
+            raise ImageTooLargeError(f"{width}x{height}")
+        fmt = img.format
+        img.load()
+        rgb = img.convert("RGB")
+    rgb.info["source_format"] = fmt
+    return rgb
 
 
 @lru_cache(maxsize=1)
@@ -58,6 +85,66 @@ def image_embedding(image: Image.Image, processor, model) -> np.ndarray:
 
 
 
+async def fetch_image_bytes(client: httpx.AsyncClient, url: str) -> bytes | None:
+    """Download one catalogue image; None if it is unusable. Never follows redirects."""
+    if not url.lower().startswith(("http://", "https://")):
+        return None
+    async with client.stream("GET", url) as response:
+        if response.status_code != 200:
+            return None
+        if not response.headers.get("content-type", "").lower().startswith("image/"):
+            return None
+        declared = response.headers.get("content-length")
+        if declared and declared.isdigit() and int(declared) > MAX_CATALOG_IMAGE_BYTES:
+            return None
+        chunks, size = [], 0
+        async for chunk in response.aiter_bytes():
+            size += len(chunk)
+            if size > MAX_CATALOG_IMAGE_BYTES:
+                return None
+            chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def embed_bytes(data: bytes, processor, model) -> np.ndarray:
+    return image_embedding(decode_image(data), processor, model)
+
+
+async def score_catalog(products, query_vector, processor, model):
+    """Fetch and embed catalogue images concurrently, within a total deadline.
+
+    Images that fail, are too large, or are not done by the deadline are
+    skipped. Results keep catalogue order so ties rank deterministically.
+    """
+    semaphore = asyncio.Semaphore(FETCH_CONCURRENCY)
+
+    async def score_one(client, product):
+        async with semaphore:
+            try:
+                data = await fetch_image_bytes(client, product["image"])
+                if data is None:
+                    return None
+                vector = await asyncio.to_thread(embed_bytes, data, processor, model)
+            except (httpx.HTTPError, UnidentifiedImageError, OSError, ValueError,
+                    Image.DecompressionBombError):
+                return None
+            return float(np.dot(query_vector, vector)), product
+
+    async with httpx.AsyncClient(
+        timeout=FETCH_TIMEOUT_SECONDS, follow_redirects=False
+    ) as client:
+        tasks = [asyncio.create_task(score_one(client, p)) for p in products]
+        _, pending = await asyncio.wait(tasks, timeout=FETCH_DEADLINE_SECONDS)
+        for task in pending:
+            task.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
+
+    return [
+        task.result() for task in tasks
+        if task.done() and not task.cancelled() and task.result() is not None
+    ]
+
+
 @router.post("/visual-search")
 async def visual_search(image: UploadFile = File(...)):
     content_type = (image.content_type or "").lower()
@@ -74,19 +161,20 @@ async def visual_search(image: UploadFile = File(...)):
         raise HTTPException(status_code=413, detail="Image must be 8 MB or smaller.")
 
     try:
-        with Image.open(BytesIO(data)) as uploaded:
-            if uploaded.format not in ALLOWED_FORMATS:
-                raise HTTPException(
-                    status_code=415,
-                    detail="Upload a JPG, PNG, or WebP image.",
-                )
-            uploaded.load()
-            uploaded_image = uploaded.convert("RGB")
-    except (UnidentifiedImageError, OSError):
+        uploaded_image = await asyncio.to_thread(decode_image, data)
+    except ImageTooLargeError:
+        raise HTTPException(status_code=413, detail="Image dimensions are too large.")
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
         raise HTTPException(status_code=400, detail="The uploaded file is not a valid image.")
+    if uploaded_image.info.get("source_format") not in ALLOWED_FORMATS:
+        raise HTTPException(
+            status_code=415,
+            detail="Upload a JPG, PNG, or WebP image.",
+        )
 
-    processor, model = load_clip()
-    query_vector = image_embedding(uploaded_image, processor, model)
+    # CLIP load and inference are CPU-bound: keep them off the event loop.
+    processor, model = await asyncio.to_thread(load_clip)
+    query_vector = await asyncio.to_thread(image_embedding, uploaded_image, processor, model)
 
     collection = get_database()["products"]
     products = await collection.find(
@@ -113,21 +201,7 @@ async def visual_search(image: UploadFile = File(...)):
             detail="No catalog products with images are available.",
         )
 
-    candidates = []
-    async with httpx.AsyncClient(timeout=15, follow_redirects=True) as client:
-        for product in products:
-            try:
-                response = await client.get(product["image"])
-                response.raise_for_status()
-                if not response.headers.get("content-type", "").lower().startswith("image/"):
-                    continue
-                with Image.open(BytesIO(response.content)) as catalog_image:
-                    catalog_image.load()
-                    vector = image_embedding(catalog_image, processor, model)
-                score = float(np.dot(query_vector, vector))
-                candidates.append((score, product))
-            except (httpx.HTTPError, UnidentifiedImageError, OSError, ValueError):
-                continue
+    candidates = await score_catalog(products, query_vector, processor, model)
 
     if not candidates:
         raise HTTPException(
