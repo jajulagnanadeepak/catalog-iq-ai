@@ -23,7 +23,7 @@ def test_session_id_is_trimmed():
 
 
 @pytest.mark.parametrize("event_type", [
-    "view", "click", "wishlist", "cart", "purchase"
+    "view", "click", "wishlist", "cart"
 ])
 def test_supported_event_types(event_type):
     payload = IntentEventPayload(
@@ -31,6 +31,12 @@ def test_supported_event_types(event_type):
         event_type=event_type,
     )
     assert payload.event_type == event_type
+
+
+def test_client_purchase_events_rejected():
+    """WS-B3 B3-4: purchases must come from a server-side order flow."""
+    with pytest.raises(ValidationError):
+        IntentEventPayload(session_id="session-123", event_type="purchase")
 
 
 def test_invalid_event_type_rejected():

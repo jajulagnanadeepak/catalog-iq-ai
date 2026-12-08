@@ -1,4 +1,6 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
+
+from core.rate_limit import SEARCH_PER_IP, per_ip
 from pydantic import BaseModel, Field
 
 from config import settings
@@ -58,7 +60,7 @@ class SearchRequest(BaseModel):
     session_id: str | None = Field(default=None, max_length=MAX_SESSION_ID_LENGTH)
 
 
-@router.post("/semantic-search")
+@router.post("/semantic-search", dependencies=[Depends(per_ip(SEARCH_PER_IP))])
 async def search_products(request: SearchRequest):
 
     # --------------------------------------------------

@@ -21,6 +21,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from config import settings
+from core.security_headers import SecurityHeadersMiddleware
 from database.connection import connect_db, close_db, get_database
 from search import (
     SearchUnavailableError,
@@ -78,19 +79,25 @@ def create_app() -> FastAPI:
         title="CatalogIQ AI API",
         description="AI-powered commerce intelligence API",
         version="0.1.0",
-        docs_url="/docs",
-        redoc_url="/redoc",
+        # Interactive docs only in development (WS-B3 B3-2).
+        docs_url="/docs" if settings.is_development else None,
+        redoc_url="/redoc" if settings.is_development else None,
+        openapi_url="/openapi.json" if settings.is_development else None,
         lifespan=lifespan,
     )
+
+    app.add_middleware(SecurityHeadersMiddleware)
 
     # ---------------- CORS ----------------
 
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.allowed_origins,
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        # Bearer tokens, not cookies: no credentialed CORS needed (WS-B3).
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PUT", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type"],
+        expose_headers=["Retry-After"],
     )
 
     # ---------------- ROUTERS ----------------
@@ -172,15 +179,17 @@ def create_app() -> FastAPI:
         if not search_status["ready"]:
             ready = False
 
-        return JSONResponse(
-            status_code=200 if ready else 503,
-            content={
-                "status": "ready" if ready else "not_ready",
-                "version": app.version,
-                "environment": settings.app_env,
-                "checks": checks,
-            },
-        )
+        content = {
+            "status": "ready" if ready else "not_ready",
+            "version": app.version,
+            "checks": checks,
+        }
+        if settings.is_development:
+            content["environment"] = settings.app_env
+        else:
+            # B3-3 (S-08): status codes only; no counts, error text or paths.
+            content["checks"] = {name: {"ok": c["ok"]} for name, c in checks.items()}
+        return JSONResponse(status_code=200 if ready else 503, content=content)
 
     return app
 

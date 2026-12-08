@@ -102,6 +102,11 @@ class Settings(BaseSettings):
     )
     jwt_expire_minutes: int = Field(default=1440, alias="JWT_EXPIRE_MINUTES")
 
+    # Abuse protection (WS-B3)
+    rate_limit_enabled: bool = Field(default=True, alias="RATE_LIMIT_ENABLED")
+    # Use X-Forwarded-For for the client IP. Only behind a trusted proxy.
+    trust_proxy_headers: bool = Field(default=False, alias="TRUST_PROXY_HEADERS")
+
     # App
     app_env: str = Field(
         default="development",

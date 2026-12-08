@@ -14,6 +14,7 @@ from models.schemas import (
 from models.user import UserInDB
 from utils.security import burn_password_check, hash_password, verify_password
 from utils.jwt import create_access_token
+from core.rate_limit import LOGIN_PER_EMAIL, LOGIN_PER_IP, SIGNUP_PER_IP, enforce, per_ip
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
@@ -23,6 +24,7 @@ router = APIRouter(prefix="/auth", tags=["Auth"])
     response_model=TokenResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Create a new user account",
+    dependencies=[Depends(per_ip(SIGNUP_PER_IP))],
 )
 async def signup(body: SignupRequest, db: AsyncIOMotorDatabase = Depends(get_db)):
     col = db["users"]
@@ -60,9 +62,12 @@ async def signup(body: SignupRequest, db: AsyncIOMotorDatabase = Depends(get_db)
     "/login",
     response_model=TokenResponse,
     summary="Authenticate and receive a JWT",
+    dependencies=[Depends(per_ip(LOGIN_PER_IP))],
 )
 async def login(body: LoginRequest, db: AsyncIOMotorDatabase = Depends(get_db)):
     email = str(body.email).strip().lower()
+    # Per-account limit: slows password guessing spread across many IPs.
+    enforce(LOGIN_PER_EMAIL, email)
     user = await db["users"].find_one({"email": email})
     if not user:
         burn_password_check(body.password)

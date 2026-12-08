@@ -1,4 +1,6 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
+
+from core.rate_limit import INTENT_EVENT_PER_IP, per_ip
 
 from models.schemas import (
     IntentEventPayload,
@@ -17,6 +19,7 @@ router = APIRouter(
 @router.post(
     "/event",
     summary="Record user behavior event",
+    dependencies=[Depends(per_ip(INTENT_EVENT_PER_IP))],
 )
 async def record_intent_event(
     payload: IntentEventPayload,

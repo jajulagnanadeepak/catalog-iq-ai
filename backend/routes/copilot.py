@@ -1,4 +1,6 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
+
+from core.rate_limit import COPILOT_PER_IP, per_ip
 from pydantic import BaseModel, Field, field_validator
 
 from ai.copilot import ShoppingCopilot
@@ -34,7 +36,7 @@ class ChatRequest(BaseModel):
         return value
 
 
-@router.post("/chat")
+@router.post("/chat", dependencies=[Depends(per_ip(COPILOT_PER_IP))])
 async def chat(request: ChatRequest):
 
     result = await copilot.chat(
