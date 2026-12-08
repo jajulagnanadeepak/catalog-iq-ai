@@ -55,6 +55,7 @@ function ProductPage() {
 
   const p = product.data;
   const hasPrice = p !== undefined && Number.isFinite(p.price) && p.price > 0;
+  const isReference = p?.purchasable === false;
 
   // Prevent duplicate view events while this component remains mounted.
   const trackedViewKey = useRef<string | null>(null);
@@ -187,18 +188,27 @@ function ProductPage() {
 
               <h2 className="mt-2 text-3xl font-semibold">{p.name}</h2>
 
-              <div className="mt-3 flex items-center gap-3 text-sm">
-                <span className="flex items-center gap-1 text-warning">
-                  <Star className="size-4 fill-current" />
-                  {(p.rating ?? 0).toFixed(1)}
-                </span>
+              {isReference ? (
+                <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+                  <Badge variant="outline">Catalogue reference item</Badge>
+                  <span className="text-muted-foreground">
+                    Not sold here: this article has no price, stock or rating data.
+                  </span>
+                </div>
+              ) : (
+                <div className="mt-3 flex items-center gap-3 text-sm">
+                  <span className="flex items-center gap-1 text-warning">
+                    <Star className="size-4 fill-current" />
+                    {(p.rating ?? 0).toFixed(1)}
+                  </span>
 
-                <span className="text-muted-foreground">{p.reviews ?? 0} reviews</span>
+                  <span className="text-muted-foreground">{p.reviews ?? 0} reviews</span>
 
-                <Badge variant={p.inStock ? "secondary" : "outline"}>
-                  {p.inStock ? "In stock" : "Out of stock"}
-                </Badge>
-              </div>
+                  <Badge variant={p.inStock ? "secondary" : "outline"}>
+                    {p.inStock ? "In stock" : "Out of stock"}
+                  </Badge>
+                </div>
+              )}
 
               <div className="mt-6 flex items-end gap-3">
                 {hasPrice ? (
@@ -255,7 +265,11 @@ function ProductPage() {
               </div>
 
               <div className="mt-8 flex flex-wrap gap-3">
-                <Button size="lg" disabled={!p.inStock || !hasPrice} onClick={handleAddToCart}>
+                <Button
+                  size="lg"
+                  disabled={isReference || !p.inStock || !hasPrice}
+                  onClick={handleAddToCart}
+                >
                   <ShoppingBag className="size-4" />
                   Add to cart
                 </Button>

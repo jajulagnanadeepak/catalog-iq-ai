@@ -1,6 +1,7 @@
 from typing import Optional
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, Path, Query, status
 
+from services.catalog import CatalogDataError, CatalogService
 from services.product_service import ProductService
 
 router = APIRouter(prefix="/products", tags=["Products"])
@@ -55,17 +56,22 @@ async def list_products(
 @router.get(
     "/{product_id}",
     summary="Get product by ID",
-    description="Fetch a single product by its ID.",
+    description=(
+        "Fetch one item from the unified catalogue (WS-C): a store product "
+        "(price, stock, purchasable) or a reference-catalogue article from "
+        "semantic search (no price; purchasable=false)."
+    ),
 )
-async def get_product(product_id: str):
-    service = ProductService()
+async def get_product(product_id: str = Path(..., min_length=1, max_length=128)):
+    try:
+        item = await CatalogService().get_item(product_id)
+    except CatalogDataError:
+        item = None
 
-    product = await service.get_product(product_id)
-
-    if product is None:
+    if item is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Product not found",
         )
 
-    return product.model_dump(by_alias=False)
+    return item.model_dump()

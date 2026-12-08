@@ -14,6 +14,8 @@ export interface Product {
   tags: string[];
   description: string;
   inStock: boolean;
+  /** false for reference-catalogue articles (no price/stock data; WS-C). */
+  purchasable?: boolean;
 }
 
 export interface Paginated<T> {

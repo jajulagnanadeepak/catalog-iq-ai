@@ -10,6 +10,7 @@ import pytest
 from pydantic import ValidationError
 
 import main
+import services.catalog as catalog_mod
 import services.product_service as product_service_mod
 from models.product import Product
 from services.product_service import ProductService
@@ -86,9 +87,10 @@ def make_doc(i=1, **overrides):
 def use_collection(monkeypatch):
     def install(docs, total=None):
         collection = RecordingCollection(docs, total)
-        monkeypatch.setattr(
-            product_service_mod, "get_database", lambda: {"products": collection}
-        )
+        db = {"products": collection, "catalog_products": RecordingCollection([], 0)}
+        monkeypatch.setattr(product_service_mod, "get_database", lambda: db)
+        # WS-C: the detail route reads through the unified CatalogService.
+        monkeypatch.setattr(catalog_mod, "get_database", lambda: db)
         return collection
 
     return install

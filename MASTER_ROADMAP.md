@@ -335,6 +335,12 @@ but not finished); new workstreams start at WS-G.
 
 ### WS-C — Unified catalogue (P2, high risk)
 
+> **Status 2026-12-09:** implemented on `feat/ws-c-unified-catalogue`.
+> - **Canonical schema + unified reads** (`services/catalog.py`): `CatalogItem` maps both `products` (store: real price/stock, purchasable) and `catalog_products` (H&M reference: `price`/`rating`/`image`/`in_stock` = null, `purchasable: false`). `GET /api/products/{id}` resolves either id space, so **search results can now be opened** (root cause of F-01). The frontend labels reference items "Catalogue reference item" and never shows invented rating, stock or price; Add to cart is disabled. No DB writes.
+> - **C-1** `python -m scripts.profile_catalog` (read-only). Run 2026-12-09 on `CatalogIQ`: `products` 12 (100 % coverage); `catalog_products` 105,542 (price 0 %, image 0 %, description 99.6 %, 22,955 repeated names — expected for H&M colour variants).
+> - **C-2** `python -m database.migrations.canonical_catalog_001`: dry run by default, additive upserts into the new `catalog_items` only, `--apply --confirm <hash>` must match a fresh dry run, source counts re-checked, rollback = drop `catalog_items`. Dry run 2026-12-09: 105,554 mapped, 0 invalid, 0 id collisions, **report hash `cd53893d24762ec4`**. **`--apply` awaits owner review** (roadmap dependency); nothing reads `catalog_items` yet.
+> - **C-3** superseded: the unified read path above delivers its goal (openable search results) without switching collections.
+
 **C-1 · Read-only catalogue profile script** — P2. Field coverage, counts, duplicates, DB-name check. No writes.
 
 **C-2 · Additive canonical `catalog_items` collection (migration 001)** — P2 🔒(DB migration)
@@ -347,7 +353,7 @@ but not finished); new workstreams start at WS-G.
 
 ### WS-I — Backend structure & tech debt (P2)
 
-> **Status 2026-12-09:** I-3 (timezone-aware `created_at`), I-4 (`X-Request-ID` on every response; unhandled errors → generic 500 `{detail, request_id}`, traceback logged with the ID), I-5 (on-demand client creation in `get_database()` logged as a warning) implemented on `refactor/ws-i-backend-cleanup`. **I-1 and I-2 intentionally deferred:** both are pure file moves with no behaviour change, and the route tests patch module internals (`routes.visual_search.load_clip`, `routes.semantic_search.active_reranker`, …), so moving code would mostly rewrite tests for no user-visible gain. Revisit together with WS-C's catalogue service. T-03 (retire v1 reranker) kept: v1 is the documented rollback for the v2 default.
+> **Status 2026-12-09:** I-3 (timezone-aware `created_at`), I-4 (`X-Request-ID` on every response; unhandled errors → generic 500 `{detail, request_id}`, traceback logged with the ID), I-5 (on-demand client creation in `get_database()` logged as a warning) merged in PR #56 (`2bce5a2`). **I-1 and I-2 intentionally deferred:** both are pure file moves with no behaviour change, and the route tests patch module internals (`routes.visual_search.load_clip`, `routes.semantic_search.active_reranker`, …), so moving code would mostly rewrite tests for no user-visible gain. Revisit together with WS-C's catalogue service. T-03 (retire v1 reranker) kept: v1 is the documented rollback for the v2 default.
 
 - **I-1** Move business logic out of `budget_optimizer.py`, `stylist.py`, `seasonal.py`, `visual_search.py` into services (T-04). No behaviour change; existing route tests are the guard.
 - **I-2** Consolidate `api/v1/` and `routes/` into one package (T-02). Pure move; URLs unchanged.
