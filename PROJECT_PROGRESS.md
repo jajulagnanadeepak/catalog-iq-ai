@@ -13,12 +13,12 @@ Phase 1 is in `PHASE1_PLAN.md` and `backend/eval/BASELINE.md`.
 
 | | |
 |---|---|
-| Branch | `ci/ws-e4-github-actions` (based on `main` @ `9b3895e`) |
-| HEAD (`main`) | `9b3895e` — Merge PR #44 (WS-D), in sync with `origin/main` |
-| Working tree | WS-E4 changes on the feature branch only |
+| Branch | `main` |
+| HEAD (`main`) | `35582a1` — Merge PR #45 (WS-E4), in sync with `origin/main` |
+| Working tree | Clean |
 | Deployment | Not publicly deployed (owner-confirmed 2026-11-30) |
-| Current workstream | **WS-E4** — Continuous integration: implemented and validated locally; branch pushed; PR and first CI run pending GitHub CLI access |
-| Next workstream | WS-G (visual search performance & safety) |
+| Current workstream | **WS-G** — Visual search performance & safety (not started) |
+| Next workstream | WS-B4 (auth hardening & dependency upgrades) |
 
 ## 2. Verification results (2026-11-30, `main` @ `60e2824`)
 
@@ -124,7 +124,9 @@ Documentation: `VITE_USE_MOCKS` and the 401 behaviour documented in `backend/REA
 
 **Validation (2026-12-08):** `tsc --noEmit` 0 errors; ESLint 0 errors, 10 warnings (unchanged, generated `ui/` files); `vite build` succeeds; backend `pytest -q tests` **942 passed**; no `PRODUCTS[0]` fallback or `console.log` left in `src/`. Not performed: manual browser checks with the backend up and down (no frontend test runner until WS-K). These should be done in the Lovable preview after the merge.
 
-### 3b. WS-E4 — Continuous integration 🔄 (validated locally; PR pending)
+### 3b. WS-E4 — Continuous integration ✅ merged (PR #45, `35582a1`)
+
+All five checks green on the PR (backend tests, frontend lint/typecheck/build, gitleaks, npm audit, GitGuardian) and on `main` after the merge (run 48109867161, 2026-12-08).
 
 Branch `ci/ws-e4-github-actions`. `.github/workflows/ci.yml` runs on pull requests, pushes to `main` and manual dispatch, with `permissions: contents: read` and `persist-credentials: false`:
 
@@ -146,7 +148,7 @@ Also: `typecheck` script added to `package.json` (E4-4). E4-3 (ruff) is deferred
 
 | WS | Name | Priority | Status |
 |---|---|---|---|
-| WS-E4 | Continuous integration | P1 | Implemented and validated locally; PR pending (see §3b) |
+| WS-E4 | Continuous integration | P1 | ✅ Merged (PR #45, `35582a1`); CI green on `main` |
 | WS-G | Visual search performance & safety | P1 | Not started |
 | WS-B4 | Auth hardening & dependency upgrades | P1 | Not started |
 | WS-B3 | Abuse protection | P1 | Not started |
@@ -211,5 +213,6 @@ New from this audit (details and IDs in MASTER_ROADMAP §4):
 
 ## 9. Next tasks
 
-1. **WS-E4:** open the PR, confirm the first CI run is green (and that a failing test turns it red), merge, then verify after the merge.
-2. Then WS-G → WS-B4 → WS-B3 → WS-H → WS-K → … in the owner's order (§6).
+1. **WS-G:** visual search performance & safety.
+2. Owner: consider making the CI jobs required checks in branch protection; optionally confirm a failing test turns CI red.
+3. Then → WS-B4 → WS-B3 → WS-H → WS-K → … in the owner's order (§6).

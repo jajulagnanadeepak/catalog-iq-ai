@@ -234,7 +234,7 @@ but not finished); new workstreams start at WS-G.
 
 ### WS-E4 — Continuous integration (P1)
 
-> **Status 2026-12-08:** E4-1, E4-2 (report-only audits; gitleaks blocking) and E4-4 implemented in `.github/workflows/ci.yml`; validated locally. E4-3 (ruff) moved to WS-I. Details are in `PROJECT_PROGRESS.md` §3b.
+> **Status 2026-12-08:** E4-1, E4-2 (report-only audits; gitleaks blocking) and E4-4 implemented in `.github/workflows/ci.yml`; merged in PR #45 (`35582a1`), CI green on `main`. E4-3 (ruff) moved to WS-I. Details are in `PROJECT_PROGRESS.md` §3b.
 
 **E4-1 · GitHub Actions: backend tests + frontend lint/typecheck/build** — P1 🔒(adds a remote workflow)
 - **Problem:** No CI (`.github/` absent); every PR relies on a local run.
@@ -384,7 +384,7 @@ Not started; requires WS-C. Server-side cart and orders, inventory, checkout wit
 
 1. **WS-B2**: request hardening ✅ merged (PR #43, `41b6eed`); B2-3 still open
 2. **WS-D**: frontend correctness and honest data (D-1 … D-5) ✅ merged (PR #44, `9b3895e`)
-3. **WS-E4**: CI pipeline 🔄 validated locally, PR pending
+3. **WS-E4**: CI pipeline ✅ merged (PR #45, `35582a1`)
 4. **WS-G**: visual search performance
 5. **WS-B4**: dependency and database security
 6. **WS-B3**: rate limiting and security headers
