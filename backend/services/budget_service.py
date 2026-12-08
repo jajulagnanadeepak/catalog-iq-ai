@@ -32,6 +32,11 @@ class BudgetService:
             (r"\beur\s*([\d,]+(?:\.\d+)?)", "EUR"),
             (r"£\s*([\d,]+(?:\.\d+)?)", "GBP"),
             (r"\bgbp\s*([\d,]+(?:\.\d+)?)", "GBP"),
+            # Amount before the currency word: "100 dollars", "500 rupees".
+            (r"([\d,]+(?:\.\d+)?)\s*(?:inr|rs\.?|rupees?)\b", "INR"),
+            (r"([\d,]+(?:\.\d+)?)\s*(?:usd|dollars?|bucks)\b", "USD"),
+            (r"([\d,]+(?:\.\d+)?)\s*(?:eur|euros?)\b", "EUR"),
+            (r"([\d,]+(?:\.\d+)?)\s*(?:gbp|pounds?)\b", "GBP"),
         ]
 
         for pattern, currency in patterns:
@@ -61,9 +66,10 @@ class BudgetService:
         text = query.lower().strip()
 
         text = re.sub(
-            r"(under|below|less than)\s*"
+            r"(under|below|less than|up to|within)\s*"
             r"(₹|\$|€|£|rs\.?|usd|eur|gbp|rupees?)?\s*"
-            r"[\d,]+(?:\.\d+)?",
+            r"[\d,]+(?:\.\d+)?"
+            r"(\s*(dollars?|bucks|euros?|pounds?|rupees?|usd|eur|gbp|inr)\b)?",
             "",
             text,
         )
@@ -74,6 +80,14 @@ class BudgetService:
             "",
             text,
         )
+
+        text = re.sub(
+            r"[\d,]+(?:\.\d+)?\s*"
+            r"(inr|rs\.?|rupees?|usd|dollars?|bucks|eur|euros?|gbp|pounds?)\b",
+            "",
+            text,
+        )
+        text = re.sub(r"\s+", " ", text)
 
         return text.strip()
 

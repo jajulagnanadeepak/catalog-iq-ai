@@ -76,3 +76,17 @@ def search_products(query):
 )
 def test_recommendation_query_filtering(query, expected):
     assert search_products(query) == expected
+
+
+def test_compound_garment_names_match_their_type():
+    """Live run 2026-12-09: 'coat' returned nothing; the store item is an 'Overcoat'."""
+    coat = make_product("Mercer Wool Overcoat", ["wool", "winter"], "Outerwear")
+    tokens = RecommendationService._tokenize("coat")
+    category = RecommendationService._query_category(tokens)
+    assert RecommendationService._matches_query_modifiers(coat, tokens, category)
+    # The explicit shirt exclusions still hold.
+    sweat = make_product("Cotton Crew Sweatshirt", ["sweatshirt"])
+    tokens = RecommendationService._tokenize("shirt")
+    assert not RecommendationService._matches_query_modifiers(
+        sweat, tokens, RecommendationService._query_category(tokens)
+    )

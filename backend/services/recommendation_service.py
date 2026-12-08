@@ -208,9 +208,15 @@ class RecommendationService:
             return False
 
         # Other specific product types must match their metadata.
+        # Compound garment words count ("overcoat", "raincoat" for "coat");
+        # "shirt" vs "sweatshirt"/"turtleneck" is excluded explicitly above.
         for requested_type, accepted_tokens in type_groups.items():
             if requested_type in requested_type_tokens:
-                if not accepted_tokens.intersection(product_type_tokens):
+                if not any(
+                    token.endswith(accepted)
+                    for token in product_type_tokens
+                    for accepted in accepted_tokens
+                ):
                     return False
 
         modifiers = {

@@ -156,7 +156,10 @@ def test_missing_required_category_yields_two_placeholders(api):
     looks = client.post("/api/stylist", json={"budget": 300}).json()
 
     assert len(looks) == 2
-    assert all(look["items"] == [] and look["summary"] == PLACEHOLDER_SUMMARY for look in looks)
+    assert all(look["items"] == [] for look in looks)
+    # The first look says why (here: no footwear); the second keeps the placeholder.
+    assert "footwear" in looks[0]["summary"]
+    assert looks[1]["summary"] == PLACEHOLDER_SUMMARY
 
 
 def test_avoid_bright_colours_excludes_red_top(api):

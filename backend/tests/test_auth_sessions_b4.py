@@ -33,6 +33,10 @@ class FakeUsers:
         self.docs = [copy.deepcopy(d) for d in docs]
         self.unique_email = False
         self.indexes = []
+        self.existing = {"_id_": {"key": [("_id", 1)]}}
+
+    async def index_information(self):
+        return self.existing
 
     def _match(self, doc, query):
         return all(doc.get(k) == v for k, v in query.items())
@@ -207,3 +211,18 @@ def test_duplicate_signup_race_returns_409(api, monkeypatch):
     r = client.post("/api/auth/signup", json={"email": "a@example.com", "password": PASSWORD})
     assert r.status_code == 409
     assert len(users.docs) == 1
+
+
+def test_existing_unique_email_index_under_another_name_is_reused():
+    """Live databases may already have `unique_user_email`; startup must not fail."""
+    users = FakeUsers([{"email": "a@x.com"}])
+    users.existing["unique_user_email"] = {"key": [("email", 1)], "unique": True}
+    asyncio.run(ensure_user_indexes({"users": users, "orders": FakeUsers()}))
+    assert users.indexes == []
+
+
+def test_non_unique_email_index_does_not_count():
+    users = FakeUsers([{"email": "a@x.com"}])
+    users.existing["email_1"] = {"key": [("email", 1)]}
+    asyncio.run(ensure_user_indexes({"users": users, "orders": FakeUsers()}))
+    assert users.indexes == [("email", True, "email_unique")]
