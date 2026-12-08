@@ -44,8 +44,8 @@ function ProfilePage() {
   useEffect(() => {
     if (user) {
       setFullName(user.full_name ?? "");
-      setPreferredSize(user.preferred_size ?? "M");
-      setStyleKeywords(user.style_keywords ?? "minimal, modern, neutral");
+      setPreferredSize(user.preferred_size ?? "");
+      setStyleKeywords(user.style_keywords ?? "");
     }
   }, [user]);
 

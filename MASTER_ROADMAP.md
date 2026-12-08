@@ -314,7 +314,7 @@ but not finished); new workstreams start at WS-G.
 
 ### WS-H — Search & intent correctness (P2)
 
-> **Status 2026-12-09:** H-1 (whole-word intent matching), H-2 (recommendation branch retrieves, reranks with session, honours `top_k`), H-3 (copilot uses `active_reranker()`), H-4 (**v2 + S3/S4/S5 are now the defaults**, decided on the §7 eval evidence: NDCG@10 0.62 → 0.87, OOC 24/24; v1 selectable via `SEARCH_RERANK_VERSION=v1`; v1 code kept for rollback, retirement left to WS-I), H-5 (1 h exchange-rate cache, last-good fallback ≤ 24 h marked `stale`), H-6 (stylist: top 20 by score + 10 cheapest per category) implemented on `feat/ws-h-search-quality`.
+> **Status 2026-12-09:** H-1 (whole-word intent matching), H-2 (recommendation branch retrieves, reranks with session, honours `top_k`), H-3 (copilot uses `active_reranker()`), H-4 (**v2 + S3/S4/S5 are now the defaults**, decided on the §7 eval evidence: NDCG@10 0.62 → 0.87, OOC 24/24; v1 selectable via `SEARCH_RERANK_VERSION=v1`; v1 code kept for rollback, retirement left to WS-I), H-5 (1 h exchange-rate cache, last-good fallback ≤ 24 h marked `stale`), H-6 (stylist: top 20 by score + 10 cheapest per category) merged in PR #54 (`016fe12`). **WS-H complete.**
 
 **H-1 · Word-boundary matching in `IntentDetector`** — P2
 - **Problem:** F-05. Use `\b…\b` token matching; add the verified mis-classifications as regression tests. Re-run `eval/run_eval.py` to prove no regression.
@@ -362,6 +362,8 @@ but not finished); new workstreams start at WS-G.
 - **J-5** Decide whether to move `articles.csv` to Git LFS or an external download (T-07). 🔒(history/remote impact)
 
 ### WS-K — Frontend quality & tests (P2)
+
+> **Status 2026-12-09:** K-1 (Vitest 5 + Testing Library + jsdom, `npm test`, CI step) and K-2 (API layer unit tests) done; plus 40 page/journey tests that mount the **real route tree** in a memory router with a fake axios adapter: landing, login/signup/profile, dashboard, search (results, loading, empty, error + retry, open product), product details (not-found, error after retries, out-of-stock, add to cart + tracking), copilot, stylist, budget, seasonal, visual search, sidebar navigation and 404. Found and fixed: the profile form pre-filled invented preferences (`M`, `minimal, modern, neutral`) that saving would persist. K-3 (OpenAPI-generated types) and K-5 (Playwright against a live backend) deferred; K-4 partly covered (tests query by label/role).
 
 - **K-1** Add Vitest + Testing Library (🔒 new dev dependencies; must respect the Lovable toolchain and the chosen lockfile).
 - **K-2** Unit tests for `services.ts` mappers (`mapApiProduct`, `normalizeProduct`) and the not-found path from D-1.
