@@ -28,6 +28,7 @@ from search import (
     load_search_engine,
 )
 from services.session_intent_service import session_intent_service
+from services.user_indexes import ensure_user_indexes
 from utils.validation_errors import request_validation_exception_handler
 
 from api.v1 import (
@@ -57,6 +58,7 @@ logger = logging.getLogger("catalogiq")
 async def lifespan(app: FastAPI):
     await connect_db()
     await session_intent_service._ensure_indexes()
+    await ensure_user_indexes(get_database())
 
     # Load the semantic search model + FAISS index once, off the event loop.
     # A missing index no longer prevents startup; /health/ready reports it.

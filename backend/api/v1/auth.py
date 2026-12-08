@@ -1,9 +1,8 @@
 
-from bson import ObjectId
 from fastapi import APIRouter, Depends, HTTPException, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from pymongo.errors import DuplicateKeyError
-from dependencies import get_db, get_required_user
+from dependencies import get_db, get_required_user, user_query
 from models.schemas import (
     SignupRequest,
     LoginRequest,
@@ -87,6 +86,7 @@ async def login(body: LoginRequest, db: AsyncIOMotorDatabase = Depends(get_db)):
     token = create_access_token({
         "sub": str(user["_id"]),
         "email": email,
+        "tv": user.get("token_version", 0),
     })
     return TokenResponse(access_token=token)
 
@@ -107,7 +107,7 @@ async def get_me(
             detail="Invalid authentication token.",
         )
 
-    query = {"_id": ObjectId(user_id)} if ObjectId.is_valid(user_id) else {"_id": user_id}
+    query = user_query(user_id)
     user = await db["users"].find_one(query)
 
     if not user:
@@ -143,7 +143,7 @@ async def update_profile(
             detail="Invalid authentication token.",
         )
 
-    query = {"_id": ObjectId(user_id)} if ObjectId.is_valid(user_id) else {"_id": user_id}
+    query = user_query(user_id)
     user = await db["users"].find_one(query)
 
     if not user:
@@ -171,4 +171,18 @@ async def update_profile(
         preferred_size=user.get("preferred_size"),
         style_keywords=user.get("style_keywords"),
         is_active=user.get("is_active", True),
+    )
+
+
+@router.post(
+    "/logout",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Log out everywhere: revoke every token issued so far",
+)
+async def logout(
+    token_data: TokenData = Depends(get_required_user),
+    db: AsyncIOMotorDatabase = Depends(get_db),
+):
+    await db["users"].update_one(
+        user_query(token_data.user_id), {"$inc": {"token_version": 1}}
     )

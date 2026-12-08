@@ -273,7 +273,7 @@ but not finished); new workstreams start at WS-G.
 
 ### WS-B4 — Auth hardening & dependency upgrades (P1)
 
-> **Status 2026-12-08:** B4-1 (python-jose → PyJWT; FastAPI 0.165.2 / Starlette 1.10 / multipart 0.0.34 / pymongo 4.20.2 and other pip-audit fixes; ecdsa/rsa/pyasn1 dropped), S-10 (HMAC-only `JWT_ALGORITHM`) and B4-4 (dummy-hash login) merged in PR #50 (`d376e88`), CI green on `main`; pip-audit clean except the runner's setuptools (upgraded in CI). B4-2 and B4-3 await owner approval (DB index / auth behaviour). B4-5 deferred to WS-M.
+> **Status 2026-12-08:** B4-1 (python-jose → PyJWT; FastAPI 0.165.2 / Starlette 1.10 / multipart 0.0.34 / pymongo 4.20.2 and other pip-audit fixes; ecdsa/rsa/pyasn1 dropped), S-10 (HMAC-only `JWT_ALGORITHM`) and B4-4 (dummy-hash login) merged in PR #50 (`d376e88`), CI green on `main`; pip-audit clean except the runner's setuptools (upgraded in CI). B4-2 (unique `users.email` index; startup refuses on duplicates, read-only `scripts/check_user_duplicates.py`) and B4-3 (live `is_active`/existence check, `iat`/`jti`/`tv` claims, `POST /auth/logout` revokes all tokens) approved by the owner 2026-12-08 and implemented on `sec/ws-b4-tokens-index`. B4-5 deferred to WS-M.
 
 **B4-1 · Replace `python-jose` with `PyJWT`; upgrade FastAPI/Starlette/python-multipart** — P1
 - **Problem:** S-03. **Solution:** run `pip-audit` first to confirm; swap the JWT library (same HS256 tokens, so existing tokens stay valid); bump `fastapi` to a release that allows patched Starlette; bump `python-multipart`. Drop `ecdsa`/`rsa`/`pyasn1` if nothing else needs them.
