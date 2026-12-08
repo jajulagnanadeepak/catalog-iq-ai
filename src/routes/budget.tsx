@@ -19,9 +19,12 @@ import {
 } from "@/components/ui/select";
 import { PanelSkeleton } from "@/components/catalog/skeletons";
 import { ProductCard } from "@/components/catalog/product-card";
+import { getApiErrorMessage } from "@/lib/api/errors";
 import { postBudget } from "@/lib/api/services";
 import { CATEGORIES } from "@/lib/api/mock";
 import type { BudgetPayload } from "@/lib/api/types";
+
+const BUDGET_FAILED = "Could not optimize budget. Please try again.";
 
 import { toast } from "sonner";
 
@@ -51,12 +54,8 @@ function BudgetPage() {
 
   const optimize = useMutation({
     mutationFn: postBudget,
-    onError: (err: unknown) => {
-      const axiosErr = err as { response?: { data?: { detail?: string } } };
-      toast.error(
-        axiosErr.response?.data?.detail ?? "Could not optimize budget. Please try again.",
-      );
-    },
+    // getApiErrorMessage also handles 422 responses, whose `detail` is a list.
+    onError: (err: unknown) => toast.error(getApiErrorMessage(err, BUDGET_FAILED)),
   });
 
   function toggle(cat: string) {
@@ -146,8 +145,10 @@ function BudgetPage() {
               <PiggyBank className="size-8 text-destructive" />
               <p className="font-semibold text-destructive">Budget Optimization Failed</p>
               <p className="max-w-md text-sm text-muted-foreground">
-                We couldn't calculate an optimal basket with the selected parameters. Try adjusting
-                your budget or categories.
+                {getApiErrorMessage(
+                  optimize.error,
+                  "We couldn't calculate an optimal basket with the selected parameters. Try adjusting your budget or categories.",
+                )}
               </p>
               <Button variant="outline" size="sm" onClick={submit}>
                 Retry optimization
@@ -195,7 +196,7 @@ function BudgetPage() {
                 <Progress value={usedPct} />
                 <p className="text-xs text-muted-foreground">
                   {usedPct.toFixed(0)}% of budget allocated across {result.allocations.length}{" "}
-                  categories.
+                  {result.allocations.length === 1 ? "item" : "items"}.
                 </p>
               </Card>
 
@@ -203,7 +204,7 @@ function BudgetPage() {
                 <h2 className="mb-4 text-base font-semibold">Allocation</h2>
                 <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
                   {result.allocations.map((a) => (
-                    <div key={a.category} className="space-y-2">
+                    <div key={a.product.id} className="space-y-2">
                       <div className="flex items-center justify-between">
                         <span className="text-sm font-medium">{a.category}</span>
                         <Badge variant="secondary">${a.amount.toFixed(0)}</Badge>

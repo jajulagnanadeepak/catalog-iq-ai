@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/select";
 import { ProductCard } from "@/components/catalog/product-card";
 import { PanelSkeleton } from "@/components/catalog/skeletons";
+import { getApiErrorMessage } from "@/lib/api/errors";
 import { postStylist } from "@/lib/api/services";
 
 import { toast } from "sonner";
@@ -41,6 +42,8 @@ export const Route = createFileRoute("/stylist")({
   component: StylistPage,
 });
 
+const STYLIST_FAILED = "Could not generate looks. Please try again.";
+
 const OCCASIONS = ["Everyday", "Work", "Evening", "Travel", "Wedding guest"];
 const STYLES = ["Minimal", "Classic", "Street", "Utility", "Romantic"];
 const BODY_TYPES = ["Rectangle", "Athletic", "Pear", "Hourglass", "Oval"];
@@ -54,10 +57,8 @@ function StylistPage() {
 
   const looks = useMutation({
     mutationFn: postStylist,
-    onError: (err: unknown) => {
-      const axiosErr = err as { response?: { data?: { detail?: string } } };
-      toast.error(axiosErr.response?.data?.detail ?? "Could not generate looks. Please try again.");
-    },
+    // getApiErrorMessage also handles 422 responses, whose `detail` is a list.
+    onError: (err: unknown) => toast.error(getApiErrorMessage(err, STYLIST_FAILED)),
   });
 
   function submit(e: FormEvent) {
@@ -163,7 +164,20 @@ function StylistPage() {
         <div className="space-y-8">
           {looks.isPending && <PanelSkeleton />}
 
-          {!looks.isPending && !looks.data && (
+          {looks.isError && (
+            <Card className="flex flex-col items-center gap-3 p-12 text-center shadow-card">
+              <Shirt className="size-8 text-destructive" aria-hidden="true" />
+              <p className="font-semibold">Couldn&apos;t generate looks</p>
+              <p className="max-w-md text-sm text-muted-foreground">
+                {getApiErrorMessage(looks.error, STYLIST_FAILED)}
+              </p>
+              <Button size="sm" variant="outline" onClick={() => looks.reset()}>
+                Dismiss
+              </Button>
+            </Card>
+          )}
+
+          {!looks.isPending && !looks.isError && !looks.data && (
             <Card className="items-center gap-2 p-16 text-center shadow-card">
               <Shirt className="size-8 text-muted-foreground" />
               <p className="font-medium">No looks yet</p>

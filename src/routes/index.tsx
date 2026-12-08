@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -9,6 +10,7 @@ import {
   Check,
   ChevronRight,
   MessageSquareText,
+  RefreshCw,
   Search,
   Shirt,
   Sparkles,
@@ -20,7 +22,9 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ProductCard } from "@/components/catalog/product-card";
-import { PRODUCTS } from "@/lib/api/mock";
+import { ProductGridSkeleton } from "@/components/catalog/skeletons";
+import { getApiErrorMessage } from "@/lib/api/errors";
+import { getProducts } from "@/lib/api/services";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/")({
@@ -47,46 +51,45 @@ export const Route = createFileRoute("/")({
   component: Landing,
 });
 
+// Example queries. They are illustrations of what to type, not recorded
+// results; "Run this search" sends the prompt to the real semantic search.
 const DISCOVERY_PRESETS = [
   {
     id: "coat",
-    pill: "Tailored wool overcoat",
-    prompt: "A tailored overcoat for winter events with structured shoulders under $350",
-    productId: "p-001",
-    matchScore: 0.98,
-    intentReasoning:
-      "Extracted: cold weather outerwear · formal occasion · structured tailoring · budget ceiling $350",
+    pill: "Wool overcoat for winter",
+    prompt: "A warm wool overcoat for winter evenings under $350",
+    focus: "Outerwear · warm material · winter · price limit $350",
   },
   {
-    id: "audio",
-    pill: "ANC headphones for travel",
-    prompt: "Adaptive ANC headphones with long battery life for flights under $300",
-    productId: "p-003",
-    matchScore: 0.96,
-    intentReasoning:
-      "Extracted: personal audio · travel ergonomics · adaptive active noise cancellation · sub-$300",
+    id: "shirt",
+    pill: "Linen shirt for summer",
+    prompt: "A relaxed linen shirt for hot summer days",
+    focus: "Tops · breathable fabric · summer · relaxed fit",
   },
   {
     id: "shoes",
-    pill: "City runner sneakers",
-    prompt: "Cushioned responsive runners for urban commutes and daily mileage",
-    productId: "p-002",
-    matchScore: 0.94,
-    intentReasoning:
-      "Extracted: athletic footwear · foam midsole responsiveness · daily urban commuting",
+    pill: "Leather shoes for the office",
+    prompt: "Smart leather shoes I can wear to the office",
+    focus: "Footwear · leather · office · smart style",
   },
   {
-    id: "pack",
-    pill: "Weatherproof commuter bag",
-    prompt: "Weatherproof backpack with dedicated 16-inch laptop protection",
-    productId: "p-006",
-    matchScore: 0.95,
-    intentReasoning:
-      "Extracted: commuter bag · recycled weatherproof shell · padded laptop storage",
+    id: "bag",
+    pill: "Leather tote for work",
+    prompt: "A leather tote bag big enough for a laptop for work",
+    focus: "Bags · leather · everyday work use",
   },
 ] as const;
 
-const CATEGORIES = ["All", "Outerwear", "Footwear", "Electronics", "Accessories", "Bags"] as const;
+// The categories of the demo catalog (GET /api/products).
+const CATEGORIES = [
+  "All",
+  "Outerwear",
+  "Tops",
+  "Trousers",
+  "Footwear",
+  "Bags",
+  "Swimwear",
+] as const;
 
 function Landing() {
   const navigate = useNavigate();
@@ -94,20 +97,26 @@ function Landing() {
   const [heroSearchInput, setHeroSearchInput] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<(typeof CATEGORIES)[number]>("All");
 
-  const currentPreset = DISCOVERY_PRESETS[activePresetIndex];
-  const matchedProduct = PRODUCTS.find((p) => p.id === currentPreset?.productId) ?? PRODUCTS[0];
-  if (!currentPreset || !matchedProduct) return null;
+  const products = useQuery({
+    queryKey: ["products", "landing", selectedCategory],
+    queryFn: () =>
+      getProducts({
+        pageSize: 8,
+        ...(selectedCategory !== "All" ? { category: selectedCategory } : {}),
+      }),
+  });
 
-  const filteredProducts =
-    selectedCategory === "All"
-      ? PRODUCTS.slice(0, 8)
-      : PRODUCTS.filter((p) => p.category === selectedCategory).slice(0, 8);
+  const currentPreset = DISCOVERY_PRESETS[activePresetIndex];
+  if (!currentPreset) return null;
+
+  const runSearch = (query: string) => {
+    const q = query.trim();
+    void navigate({ to: "/search", search: q ? { q } : {} });
+  };
 
   const handleHeroSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    void navigate({
-      to: "/search",
-    });
+    runSearch(heroSearchInput);
   };
 
   return (
@@ -160,7 +169,7 @@ function Landing() {
             {/* Prompt presets */}
             <div className="space-y-2 pt-2">
               <span className="text-xs font-medium text-muted-foreground">
-                Or test real intent prompts:
+                Or try an example query:
               </span>
               <div className="flex flex-wrap gap-2">
                 {DISCOVERY_PRESETS.map((preset, index) => (
@@ -209,15 +218,15 @@ function Landing() {
             <div className="flex flex-wrap items-center gap-6 pt-2 text-xs text-muted-foreground">
               <span className="inline-flex items-center gap-1.5">
                 <Check className="size-3.5 text-primary" />
-                Semantic vector ranking
+                Semantic vector search
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <Check className="size-3.5 text-primary" />
-                Attribute & material reasoning
+                Rule-based reranking
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <Check className="size-3.5 text-primary" />
-                Real-time stock validation
+                Session-aware recommendations
               </span>
             </div>
           </div>
@@ -232,25 +241,23 @@ function Landing() {
                     <Sparkles className="size-3.5" />
                   </div>
                   <div>
-                    <p className="text-xs font-semibold text-foreground">Live Intent Resolution</p>
-                    <p className="text-[11px] text-muted-foreground">Catalog vector engine</p>
+                    <p className="text-xs font-semibold text-foreground">Example query</p>
+                    <p className="text-[11px] text-muted-foreground">Run it to see live results</p>
                   </div>
                 </div>
                 <Badge
                   variant="outline"
-                  className="gap-1 border-primary/20 bg-primary/5 text-primary text-[11px] font-medium"
+                  className="border-primary/20 bg-primary/5 text-primary text-[11px] font-medium"
                 >
-                  <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  Active Model
+                  Example
                 </Badge>
               </div>
 
               {/* Resolved Prompt Window */}
               <div className="p-5 sm:p-6 space-y-4">
                 <div className="rounded-xl border border-border/80 bg-muted/30 p-3.5">
-                  <div className="flex items-center justify-between text-[11px] text-muted-foreground mb-1.5 font-medium">
-                    <span>Shopper Request</span>
-                    <span>12ms inference</span>
+                  <div className="mb-1.5 text-[11px] font-medium text-muted-foreground">
+                    <span>Shopper request</span>
                   </div>
                   <p className="text-sm font-medium text-foreground italic">
                     “{currentPreset.prompt}”
@@ -261,70 +268,31 @@ function Landing() {
                 <div className="rounded-lg border border-primary/20 bg-primary/[0.04] p-3 text-xs">
                   <div className="flex items-center gap-1.5 font-medium text-primary mb-1">
                     <Brain className="size-3.5" />
-                    <span>Attribute Extraction</span>
+                    <span>What this query asks for</span>
                   </div>
                   <p className="text-xs text-muted-foreground leading-relaxed">
-                    {currentPreset.intentReasoning}
+                    {currentPreset.focus}
                   </p>
                 </div>
 
-                {/* Real Matched Product Snapshot */}
-                <div className="space-y-2 pt-1">
-                  <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
-                    <span>Top Catalog Match</span>
-                    <span className="text-primary font-semibold">
-                      {Math.round(currentPreset.matchScore * 100)}% relevance score
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-3.5 rounded-xl border border-border/70 bg-card p-3 shadow-sm hover:border-primary/30 transition-colors">
-                    <div className="size-16 shrink-0 overflow-hidden rounded-lg bg-muted">
-                      {matchedProduct.image ? (
-                        <img
-                          src={matchedProduct.image}
-                          alt={matchedProduct.name}
-                          className="size-full object-cover"
-                        />
-                      ) : (
-                        <div className="flex size-full items-center justify-center text-xs text-muted-foreground">
-                          No photo
-                        </div>
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs text-muted-foreground">{matchedProduct.brand}</p>
-                      <h4 className="truncate text-sm font-semibold text-foreground">
-                        {matchedProduct.name}
-                      </h4>
-                      <p className="text-xs font-medium text-primary mt-0.5">
-                        ${matchedProduct.price} {matchedProduct.currency}
-                      </p>
-                    </div>
-                    <Button
-                      asChild
-                      size="sm"
-                      variant="ghost"
-                      className="shrink-0 size-8 p-0 rounded-lg"
-                    >
-                      <Link
-                        to="/product/$productId"
-                        params={{ productId: matchedProduct.id }}
-                        aria-label={`View ${matchedProduct.name}`}
-                      >
-                        <ArrowUpRight className="size-4" />
-                      </Link>
-                    </Button>
-                  </div>
-                </div>
+                {/* Run the example against the real search */}
+                <Button
+                  type="button"
+                  className="w-full rounded-xl"
+                  onClick={() => runSearch(currentPreset.prompt)}
+                >
+                  <Search className="size-4" />
+                  Run this search
+                </Button>
 
                 {/* Direct Action */}
                 <div className="flex items-center justify-between border-t border-border/60 pt-4 text-xs">
-                  <span className="text-muted-foreground">Looking for a different aesthetic?</span>
+                  <span className="text-muted-foreground">Looking for something else?</span>
                   <Link
                     to="/search"
                     className="font-medium text-primary hover:underline inline-flex items-center gap-1"
                   >
-                    Browse matching query
+                    Open search
                     <ChevronRight className="size-3.5" />
                   </Link>
                 </div>
@@ -377,8 +345,9 @@ function Landing() {
                 </h3>
                 <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">
                   Traditional search requires exact keyword matches and fails when shoppers express
-                  needs colloquially. CatalogIQ extracts attributes like weather resistance, fabric
-                  weight, and silhouette directly from catalog descriptions.
+                  needs colloquially. CatalogIQ compares the meaning of your query with product
+                  descriptions using sentence embeddings, then reranks the matches with catalog
+                  attributes such as category and colour.
                 </p>
               </div>
 
@@ -395,7 +364,7 @@ function Landing() {
                 <div className="rounded-xl border border-primary/25 bg-primary/5 p-3.5 text-xs">
                   <p className="font-semibold text-primary">CatalogIQ Semantic Search</p>
                   <p className="mt-1 text-muted-foreground">
-                    Matches 3-layer merino blends with water-repellent finishing at 98% confidence.
+                    Matches by meaning, so products described in different words can still be found.
                   </p>
                 </div>
               </div>
@@ -431,8 +400,8 @@ function Landing() {
                   AI Shopping Copilot
                 </h3>
                 <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                  Chat with an assistant that knows every specification in your catalog. Compare
-                  items side-by-side with transparent reasoning you can verify.
+                  Describe what you need in plain language. The copilot routes your request to
+                  semantic search, budget search or recommendations and returns matching products.
                 </p>
               </div>
             </div>
@@ -467,8 +436,8 @@ function Landing() {
                   AI Stylist & Outfit Pairing
                 </h3>
                 <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                  Assemble cohesive wardrobes based on occasion, aesthetic direction, and budget
-                  caps, avoiding clashing fabrics and palettes.
+                  Assemble complete outfits (top, trousers and footwear) based on occasion, style
+                  and budget, and leave out bright colours when you ask.
                 </p>
               </div>
             </div>
@@ -535,8 +504,8 @@ function Landing() {
                   Visual Similarity Search
                 </h3>
                 <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                  Upload an inspiration image or photo. CatalogIQ matches color schemes, textures,
-                  and silhouettes against inventory items.
+                  Upload an inspiration image or photo. CatalogIQ compares it with catalog product
+                  photos using CLIP image embeddings and shows the most similar items.
                 </p>
               </div>
             </div>
@@ -561,14 +530,14 @@ function Landing() {
             <div>
               <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-primary">
                 <Sparkles className="size-3.5" />
-                <span>Live Catalog Inventory</span>
+                <span>Demo catalog</span>
               </div>
               <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl text-foreground">
                 Curated items ready for discovery.
               </h2>
               <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground sm:text-base">
-                Explore real products indexed in our mock store. Filter by category or search with
-                natural language.
+                Products from the CatalogIQ demo catalog. Filter by category or search with natural
+                language.
               </p>
             </div>
 
@@ -599,16 +568,28 @@ function Landing() {
             ))}
           </div>
 
-          {/* Product Grid */}
-          <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {filteredProducts.map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))}
-          </div>
-
-          {filteredProducts.length === 0 && (
+          {/* Product Grid (GET /api/products) */}
+          {products.isPending ? (
+            <div className="mt-8">
+              <ProductGridSkeleton count={4} />
+            </div>
+          ) : products.isError ? (
+            <div className="mt-12 flex flex-col items-center gap-3 rounded-xl border border-dashed border-border p-12 text-center text-sm text-muted-foreground">
+              <p>{getApiErrorMessage(products.error, "Products could not be loaded.")}</p>
+              <Button size="sm" variant="outline" onClick={() => void products.refetch()}>
+                <RefreshCw className="size-4" />
+                Retry
+              </Button>
+            </div>
+          ) : products.data.items.length === 0 ? (
             <div className="mt-12 rounded-xl border border-dashed border-border p-12 text-center text-sm text-muted-foreground">
               No products available in this category.
+            </div>
+          ) : (
+            <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {products.data.items.map((product) => (
+                <ProductCard key={product.id} product={product} />
+              ))}
             </div>
           )}
         </div>
@@ -619,15 +600,14 @@ function Landing() {
         <div className="grid items-center gap-10 lg:grid-cols-2 lg:gap-16">
           <div className="space-y-6">
             <Badge variant="outline" className="rounded-md px-2.5 py-1 text-xs font-medium">
-              Transparent Reasoning
+              Transparent Results
             </Badge>
             <h2 className="text-3xl font-semibold tracking-tight sm:text-4xl text-foreground">
-              An assistant that explains why, not just what.
+              Results you can check.
             </h2>
             <p className="text-base leading-relaxed text-muted-foreground">
-              Unlike black-box recommendation algorithms that prioritize ad revenue, CatalogIQ
-              explains the logic behind every selection: fabric weight, water resistance ratings,
-              budget headroom, and style harmony.
+              CatalogIQ recommendations come with the reason they were chosen, such as a match with
+              your search, the product&apos;s rating, or its fit within your budget.
             </p>
 
             <div className="space-y-3 pt-2">
@@ -636,10 +616,10 @@ function Landing() {
                   <Check className="size-4" />
                 </div>
                 <div>
-                  <h4 className="text-sm font-semibold">Multi-criteria trade-offs</h4>
+                  <h4 className="text-sm font-semibold">Budget-aware choices</h4>
                   <p className="mt-0.5 text-xs text-muted-foreground">
-                    Balances price limits against premium materials without dropping key
-                    requirements.
+                    The budget optimizer balances price against rating without going over your
+                    limit.
                   </p>
                 </div>
               </div>
@@ -649,9 +629,9 @@ function Landing() {
                   <Check className="size-4" />
                 </div>
                 <div>
-                  <h4 className="text-sm font-semibold">Verified inventory availability</h4>
+                  <h4 className="text-sm font-semibold">Skips out-of-stock items</h4>
                   <p className="mt-0.5 text-xs text-muted-foreground">
-                    Never recommends out-of-stock sizes or phantom catalog records.
+                    Recommendations, outfits and budget plans only use products marked in stock.
                   </p>
                 </div>
               </div>
@@ -673,48 +653,31 @@ function Landing() {
                 <span>CatalogIQ Concierge</span>
               </div>
               <Badge variant="secondary" className="text-[11px]">
-                Session Verified
+                Example
               </Badge>
             </div>
 
             <div className="space-y-3 text-xs">
               <div className="flex justify-end">
                 <div className="max-w-[85%] rounded-xl rounded-tr-xs bg-primary px-3.5 py-2.5 text-primary-foreground">
-                  “I need an outfit for an outdoor autumn dinner in Zurich. Formal, warm, under
-                  $450.”
+                  “Show me tops under $100.”
                 </div>
               </div>
 
               <div className="flex justify-start">
                 <div className="max-w-[90%] rounded-xl rounded-tl-xs border border-border/80 bg-muted/40 p-3.5 space-y-2 text-foreground">
                   <p className="leading-relaxed">
-                    Here is a coordinated combination built from our inventory matching cold-weather
-                    formality:
+                    I found 2 products within your budget of $100.00.
                   </p>
-                  <div className="rounded-lg border border-border/60 bg-card p-2.5 space-y-1">
-                    <p className="font-semibold text-foreground">
-                      1. Aurora Merino Overcoat ($289)
-                    </p>
-                    <p className="text-muted-foreground text-[11px]">
-                      Chosen for structured shoulder silhouette and natural temperature regulation
-                      over knitwear.
-                    </p>
+                  <div className="rounded-lg border border-border/60 bg-card p-2.5">
+                    <p className="font-semibold text-foreground">Linen Relaxed Shirt · $95</p>
                   </div>
-                  <div className="rounded-lg border border-border/60 bg-card p-2.5 space-y-1">
-                    <p className="font-semibold text-foreground">2. Court Leather Sneaker ($132)</p>
-                    <p className="text-muted-foreground text-[11px]">
-                      Full-grain leather cupsole matches smart-casual dress code while keeping feet
-                      protected.
-                    </p>
+                  <div className="rounded-lg border border-border/60 bg-card p-2.5">
+                    <p className="font-semibold text-foreground">Cotton Crew Sweatshirt · $79</p>
                   </div>
-                  <div className="border-t border-border/60 pt-2 flex justify-between items-center text-[11px]">
-                    <span className="font-medium text-foreground">
-                      Total: $421 (Under $450 limit)
-                    </span>
-                    <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
-                      100% Intent Match
-                    </span>
-                  </div>
+                  <p className="border-t border-border/60 pt-2 text-[11px] text-muted-foreground">
+                    Illustrative example. Ask the copilot to see live results.
+                  </p>
                 </div>
               </div>
             </div>
@@ -745,7 +708,7 @@ function Landing() {
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Check className="size-3.5 text-primary" />
-                  Live mock catalog ready
+                  Demo catalog included
                 </span>
               </div>
             </div>

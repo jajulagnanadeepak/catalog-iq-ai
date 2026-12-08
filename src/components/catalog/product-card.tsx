@@ -13,10 +13,20 @@ import { useCart, useWishlist } from "@/lib/store/cart-wishlist";
 
 interface ProductCardProps {
   product: Product;
+  /** A backend-computed score, shown as a raw number (it is not a percentage). */
   score?: number | undefined;
+  /** What the score is, for example "Relevance" or "Similarity". */
+  scoreLabel?: string | undefined;
+  /** Tooltip explaining how the score was computed. */
+  scoreDescription?: string | undefined;
 }
 
-export function ProductCard({ product, score }: ProductCardProps) {
+export function ProductCard({
+  product,
+  score,
+  scoreLabel = "Score",
+  scoreDescription,
+}: ProductCardProps) {
   const { isWishlisted: checkWishlist, toggle: toggleWishlist } = useWishlist();
   const { addItem: addToCart } = useCart();
   const isWishlisted = checkWishlist(product.id);
@@ -101,8 +111,11 @@ export function ProductCard({ product, score }: ProductCardProps) {
         )}
 
         {score != null && Number.isFinite(score) && (
-          <Badge className="absolute left-2.5 top-2.5 border-0 bg-primary/90 text-primary-foreground shadow-sm backdrop-blur-sm text-xs font-medium px-2 py-0.5">
-            {Math.round(score * 100)}% match
+          <Badge
+            title={scoreDescription}
+            className="absolute left-2.5 top-2.5 border-0 bg-primary/90 text-primary-foreground shadow-sm backdrop-blur-sm text-xs font-medium px-2 py-0.5"
+          >
+            {scoreLabel} {score.toFixed(2)}
           </Badge>
         )}
 

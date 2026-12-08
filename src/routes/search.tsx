@@ -13,10 +13,17 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
+import { getApiErrorMessage } from "@/lib/api/errors";
 import { postSearch } from "@/lib/api/services";
 import type { ProductQuery } from "@/lib/api/types";
 
 export const Route = createFileRoute("/search")({
+  // Optional ?q= so other pages (the landing page search box and example
+  // queries) can open a search.
+  validateSearch: (search: Record<string, unknown>): { q?: string } => {
+    const q = typeof search["q"] === "string" ? search["q"].trim() : "";
+    return q ? { q } : {};
+  },
   head: () => ({
     meta: [
       { title: "Semantic Search — CatalogIQ AI" },
@@ -52,7 +59,8 @@ const DEFAULT_QUERY: ProductQuery = {
 };
 
 function SearchPage() {
-  const [query, setQuery] = useState("warm coat for rainy commutes under $300");
+  const { q } = Route.useSearch();
+  const [query, setQuery] = useState(q ?? "warm coat for rainy commutes under $300");
   const [filters, setFilters] = useState<ProductQuery>(DEFAULT_QUERY);
 
   const results = useQuery({
@@ -142,7 +150,10 @@ function SearchPage() {
             <Card className="flex flex-col items-center gap-3 p-12 text-center">
               <p className="font-medium">Unable to load search results</p>
               <p className="text-sm text-muted-foreground">
-                Check your connection and backend server, then try again.
+                {getApiErrorMessage(
+                  results.error,
+                  "Check your connection and backend server, then try again.",
+                )}
               </p>
               <Button variant="outline" onClick={() => void results.refetch()}>
                 <RefreshCw className="size-4" />
@@ -153,7 +164,13 @@ function SearchPage() {
             <>
               <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
                 {uniqueProducts.map((product) => (
-                  <ProductCard key={product.id} product={product} score={scoreOf(product.id)} />
+                  <ProductCard
+                    key={product.id}
+                    product={product}
+                    score={scoreOf(product.id)}
+                    scoreLabel="Relevance"
+                    scoreDescription="Ranking score from the search reranker. Higher is more relevant; it is not a percentage."
+                  />
                 ))}
               </div>
 

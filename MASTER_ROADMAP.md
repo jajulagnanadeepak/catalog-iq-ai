@@ -82,7 +82,7 @@ Severity: **Crit** = wrong output or exploitable today · **High** · **Med** ·
 | F-01 | Crit | `getProduct()` returns `PRODUCTS[0]` on **any** error, including a 404. Unknown IDs and every H&M ID from semantic search render the wrong product | `src/lib/api/services.ts:208-213` |
 | F-02 | High | Every read path silently falls back to mock data on any error (C-05). Visual search fabricates similarity scores (0.92, 0.88…) for mock items | `src/lib/api/client.ts:30-41`, `services.ts:684-692` |
 | F-03 | High | Dashboard shows hard-coded business metrics ("$412,980 assisted revenue", "128,410 products indexed") as fact (H-08) | `src/routes/dashboard.tsx:36-51` |
-| F-04 | Med | `POST /api/budget` with `{"budget": Infinity}` passes validation and crashes response serialisation → 500 (verified). WS-B2 found more: `NaN`/`-Infinity` also returned 500 on `/budget` and `/stylist` (the default 422 body echoes the value and cannot be JSON-encoded), and `/recommend?max_price=inf` returned 500. Fixed in WS-B2 (uncommitted) | `api/v1/budget_optimizer.py:12` |
+| F-04 | Med | `POST /api/budget` with `{"budget": Infinity}` passes validation and crashes response serialisation → 500 (verified). WS-B2 found more: `NaN`/`-Infinity` also returned 500 on `/budget` and `/stylist` (the default 422 body echoes the value and cannot be JSON-encoded), and `/recommend?max_price=inf` returned 500. Fixed in WS-B2 (PR #43, merged `41b6eed`) | `api/v1/budget_optimizer.py:12` |
 | F-05 | Med | Intent detector uses raw substring matching: `"white trainers"` → `seasonal_search` (`rain`), `"knitwear"`/`"swimwear"` → `styling` (`wear`), `"bestseller dress"` → `recommendation` (`best`) — the last one **bypasses the reranker** in `/semantic-search` (verified) | `ai/intent_detector.py` |
 | F-06 | Med | `/semantic-search` recommendation branch ignores `top_k` and the session, always returns ≤10 unreranked results | `routes/semantic_search.py:105-117` |
 | F-07 | Low | Copilot always uses the v1 reranker regardless of `SEARCH_RERANK_VERSION` (known, BASELINE §7.5) | `ai/copilot.py:20` |
@@ -177,6 +177,8 @@ but not finished); new workstreams start at WS-G.
 
 ### WS-D — Frontend data honesty (P0)
 
+> **Status 2026-12-08:** D-1 … D-5 implemented and validated on `fix/ws-d-frontend-honesty` (`tsc`, ESLint, build, 942 backend tests). Merge waits for the owner's approval of the 🔒 items D-2 and D-3. Details are in `PROJECT_PROGRESS.md` §3a.
+
 **D-1 · Show "Product not found" instead of the wrong product** — P0
 - **Problem:** F-01. `getProduct` falls back to `PRODUCTS[0]` on any failure, including 404s; H&M IDs from search always 404 on `/api/products/{id}`.
 - **Solution:** Distinguish 404 (throw a typed `NotFoundError`) from network errors; render a not-found state in `product.$productId.tsx`; encode the ID with `encodeURIComponent`.
@@ -211,7 +213,7 @@ but not finished); new workstreams start at WS-G.
 
 ### WS-B2 — API input bounds & log hygiene (P1)
 
-> **Status 2026-11-30:** B2-1 and B2-2 implemented and validated (942 tests passing), implementation approved by the owner, awaiting staging approval; not yet committed. The limits were revised before implementation; the implemented values are in `PROJECT_PROGRESS.md` §3. The batch also found that `NaN`/`-Infinity` returned 500 on `/budget` and `/stylist`, and `max_price=inf` returned 500 on `/recommend`. All now return 422. B2-3 is not part of this batch.
+> **Status 2026-11-30:** B2-1 and B2-2 implemented and validated (942 tests passing), implementation approved by the owner, merged 2026-12-08 (PR #43, merge `41b6eed`). The limits were revised before implementation; the implemented values are in `PROJECT_PROGRESS.md` §3. The batch also found that `NaN`/`-Infinity` returned 500 on `/budget` and `/stylist`, and `max_price=inf` returned 500 on `/recommend`. All now return 422. B2-3 is not part of this batch.
 
 **B2-1 · Bound every request field** — P1 🔒(tightens public validation: oversized input → 422)
 - **Problem:** S-02, F-04.
@@ -378,8 +380,8 @@ Not started; requires WS-C. Server-side cart and orders, inventory, checkout wit
 
 ## 8. Execution sequence (set by the owner, 2026-11-30)
 
-1. **WS-B2**: request hardening (implemented; at the staging checkpoint)
-2. **WS-D**: frontend correctness and honest data (D-1 … D-5)
+1. **WS-B2**: request hardening ✅ merged (PR #43, `41b6eed`); B2-3 still open
+2. **WS-D**: frontend correctness and honest data (D-1 … D-5) 🔄 implemented and validated, PR open, merge waits for the owner's D-2/D-3 approval
 3. **WS-E4**: CI pipeline
 4. **WS-G**: visual search performance
 5. **WS-B4**: dependency and database security

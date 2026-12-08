@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Heart, ShoppingBag, Star, Truck } from "lucide-react";
+import { Heart, PackageSearch, ShoppingBag, Star } from "lucide-react";
 import { toast } from "sonner";
 import { useEffect, useRef } from "react";
 
@@ -12,6 +12,7 @@ import { Separator } from "@/components/ui/separator";
 import { ProductCard } from "@/components/catalog/product-card";
 import { PanelSkeleton, ProductGridSkeleton } from "@/components/catalog/skeletons";
 
+import { getApiErrorMessage, NotFoundError } from "@/lib/api/errors";
 import { getProduct, getProducts } from "@/lib/api/services";
 import { trackShoppingEvent } from "@/lib/api/tracking";
 import { useCart, useWishlist } from "@/lib/store/cart-wishlist";
@@ -43,6 +44,8 @@ function ProductPage() {
   const product = useQuery({
     queryKey: ["product", productId],
     queryFn: () => getProduct(productId),
+    // A missing product will not appear on retry; other errors get two retries.
+    retry: (failureCount, error) => !(error instanceof NotFoundError) && failureCount < 2,
   });
 
   const related = useQuery({
@@ -51,6 +54,7 @@ function ProductPage() {
   });
 
   const p = product.data;
+  const hasPrice = p !== undefined && Number.isFinite(p.price) && p.price > 0;
 
   // Prevent duplicate view events while this component remains mounted.
   const trackedViewKey = useRef<string | null>(null);
@@ -85,6 +89,11 @@ function ProductPage() {
       return;
     }
 
+    if (!hasPrice) {
+      toast.error("Price is unavailable for this product.");
+      return;
+    }
+
     addToCart(p, 1);
 
     void trackShoppingEvent("cart", {
@@ -112,12 +121,33 @@ function ProductPage() {
     );
   };
 
+  if (product.isError && product.error instanceof NotFoundError) {
+    return (
+      <AppShell title="Product not found" description="This product isn't in the catalog.">
+        <Card className="flex flex-col items-center gap-3 p-12 text-center">
+          <PackageSearch className="size-8 text-muted-foreground" aria-hidden="true" />
+          <p className="font-medium">We couldn&apos;t find a product with this ID.</p>
+          <p className="max-w-md text-sm text-muted-foreground">
+            It may have been removed, or the link may be wrong. Search results from the full catalog
+            don&apos;t all have a product page yet.
+          </p>
+          <Button asChild variant="outline">
+            <Link to="/search">Back to search</Link>
+          </Button>
+        </Card>
+      </AppShell>
+    );
+  }
+
   if (product.isError) {
     return (
       <AppShell title="Product unavailable" description="We couldn't load this product.">
         <Card className="p-6">
           <p className="text-muted-foreground">
-            There was a problem loading this product. Please try again.
+            {getApiErrorMessage(
+              product.error,
+              "There was a problem loading this product. Please try again.",
+            )}
           </p>
 
           <Button className="mt-4" onClick={() => void product.refetch()}>
@@ -171,14 +201,20 @@ function ProductPage() {
               </div>
 
               <div className="mt-6 flex items-end gap-3">
-                <span className="font-display text-3xl font-semibold">
-                  {new Intl.NumberFormat("en-US", {
-                    style: "currency",
-                    currency: p.currency || "USD",
-                  }).format(p.price ?? 0)}
-                </span>
+                {hasPrice ? (
+                  <span className="font-display text-3xl font-semibold">
+                    {new Intl.NumberFormat("en-US", {
+                      style: "currency",
+                      currency: p.currency || "USD",
+                    }).format(p.price)}
+                  </span>
+                ) : (
+                  <span className="text-lg font-medium text-muted-foreground">
+                    Price unavailable
+                  </span>
+                )}
 
-                {p.originalPrice != null && (
+                {hasPrice && p.originalPrice != null && p.originalPrice > p.price && (
                   <span className="pb-1 text-sm text-muted-foreground line-through">
                     {new Intl.NumberFormat("en-US", {
                       style: "currency",
@@ -219,7 +255,7 @@ function ProductPage() {
               </div>
 
               <div className="mt-8 flex flex-wrap gap-3">
-                <Button size="lg" disabled={!p.inStock} onClick={handleAddToCart}>
+                <Button size="lg" disabled={!p.inStock || !hasPrice} onClick={handleAddToCart}>
                   <ShoppingBag className="size-4" />
                   Add to cart
                 </Button>
@@ -242,16 +278,11 @@ function ProductPage() {
                   <Link to="/copilot">Ask the copilot</Link>
                 </Button>
               </div>
-
-              <p className="mt-6 flex items-center gap-2 text-sm text-muted-foreground">
-                <Truck className="size-4" />
-                Free delivery and 30-day returns
-              </p>
             </div>
           </div>
 
           <div className="mt-12">
-            <h2 className="mb-4 text-base font-semibold">You may also like</h2>
+            <h2 className="mb-4 text-base font-semibold">More from the catalog</h2>
 
             {related.isPending ? (
               <ProductGridSkeleton count={4} />

@@ -5,7 +5,7 @@ Living status document. The prioritised backlog lives in
 done, what is in progress, results, decisions and risks. Historical detail for
 Phase 1 is in `PHASE1_PLAN.md` and `backend/eval/BASELINE.md`.
 
-**Last updated:** 2026-11-30 · **`main`:** `60e2824` · **Tests:** 833 backend passing on `main`; 942 in the uncommitted WS-B2 working tree
+**Last updated:** 2026-12-08 · **`main`:** `41b6eed` · **Tests:** 942 backend passing on `main`
 
 ---
 
@@ -13,12 +13,12 @@ Phase 1 is in `PHASE1_PLAN.md` and `backend/eval/BASELINE.md`.
 
 | | |
 |---|---|
-| Branch | `main`, in sync with `origin/main` (cached ref; no fetch performed during the audit) |
-| HEAD | `60e282494f382ba2e9a6d9d221fa1fd7334f15fd` — Merge PR #42 (WS-E3.36-S8) |
-| Working tree | Clean at audit start. Now holds uncommitted, unstaged changes: the audit docs (`MASTER_ROADMAP.md`, `PROJECT_PROGRESS.md`) and WS-B2 (7 modified backend files, 3 new files) |
+| Branch | `fix/ws-d-frontend-honesty` (based on `main` @ `41b6eed`, fetched 2026-12-08) |
+| HEAD (`main`) | `41b6eed76bf4a780a77d268d7d4b903fe9da7416` — Merge PR #43 (WS-B2) |
+| Working tree | WS-D changes on the feature branch only |
 | Deployment | Not publicly deployed (owner-confirmed 2026-11-30) |
-| Current workstream | **WS-B2** — API input bounds & log hygiene: implementation approved after diff review; awaiting staging approval (uncommitted) |
-| Next workstream | WS-E4 (CI), pending the npm-vs-bun decision |
+| Current workstream | **WS-D** — Frontend data honesty: implemented and validated, PR open, waiting for the owner's D-2/D-3 approval before merge |
+| Next workstream | WS-E4 (CI), pending the npm-vs-bun decision (§7 Q1) |
 
 ## 2. Verification results (2026-11-30, `main` @ `60e2824`)
 
@@ -62,7 +62,8 @@ All merged into `main` through pull requests; each PR was validated locally befo
 | WS-E3.36-S2 | Deprecation headers and log line for `/api/search` | #39 | `9c23f05` |
 | WS-E3.36-S5 | Owner retirement decision recorded | #40 | `d10fa11` |
 | WS-E3.36-S6 | Legacy keyword search `POST /api/search` retired | #41 | `86c4bab` |
-| **WS-E3.36-S8** | **Legacy `POST /api/intent` retired** (see below) | **#42** | merge `60e2824` |
+| WS-E3.36-S8 | Legacy `POST /api/intent` retired (see below) | #42 | merge `60e2824` |
+| **WS-B2** | **API input bounds and non-finite number rejection** (see below) | **#43** | `05e0d35`, merge `41b6eed` |
 
 ### WS-E3.36-S8 — Retire legacy `POST /api/intent` ✅
 
@@ -79,7 +80,10 @@ All merged into `main` through pull requests; each PR was validated locally befo
 - Created `MASTER_ROADMAP.md` (findings F/S/P/T/DOC, workstreams, tasks with acceptance criteria) and this file.
 - No source code changed. No git operations other than read-only inspection (`status`, `log`, `rev-parse`, `ls-files`, `cat-file`, `count-objects`).
 
-### WS-B2 — API input bounds & log hygiene 🔄 (implementation approved; awaiting staging approval; not committed)
+### WS-B2 — API input bounds & log hygiene ✅ (merged 2026-12-08)
+
+- Commit `05e0d35`, PR #43, merge commit `41b6eed76bf4a780a77d268d7d4b903fe9da7416`.
+- Post-merge verification (2026-12-08): `origin/main` at `41b6eed`; full backend suite on the merged tree **942 passed**; `tsc` 0 errors; production build succeeds. B2-3 (log hygiene) remains open.
 
 Approved by the owner on 2026-11-30 with conditions (no silent truncation, 422 for invalid input, no DB, frontend or other contract changes).
 
@@ -104,13 +108,28 @@ Approved by the owner on 2026-11-30 with conditions (no silent truncation, 422 f
 - **Tests:** `tests/test_ws_b2_input_bounds.py` and `tests/test_ws_b2_logging.py` add 109 tests (95 in the first pass, plus 14 stylist pass-through tests the owner requested in review: each of `occasion`, `style`, `bodyType` and `notes` is accepted at its limit and reaches the handler unchanged, including leading and trailing spaces and a non-ASCII character; one past the limit returns 422 with no database query and no scoring; non-finite budgets are rejected before processing). Full suite: **942 passed**. `tsc` and ESLint are unchanged from the baseline (0 errors, 10 warnings).
 - **Final validation (2026-11-30, re-run at the start of the execution mission):** 942 passed (WS-B2 files: 109), OpenAPI generates (17 paths, new limits present), `tsc` 0 errors, ESLint 0 errors / 10 warnings, `vite build` succeeds (output in git-ignored `.output/`), `git diff --check` clean. Source diff unchanged since the owner's review (SHA-256 `f48c1d87…ad552`).
 
+### 3a. WS-D — Frontend data honesty 🔄 (implemented and validated; merge waits for the owner)
+
+Branch `fix/ws-d-frontend-honesty`, based on `main` @ `41b6eed`.
+
+| Task | Change | Files |
+|---|---|---|
+| D-1 | `getProduct` throws `NotFoundError` on 404 (no `PRODUCTS[0]` substitution); ID is URL-encoded; product page shows a "Product not found" state, doesn't retry 404s, and shows "Price unavailable" instead of $0 | `services.ts`, `errors.ts` (new), `product.$productId.tsx` |
+| D-2 | `requestWithFallback` falls back only when `VITE_USE_MOCKS=true` **and** the backend is unreachable; HTTP errors are always rethrown. "Demo mode" banner on every page in mock mode. Malformed responses throw `InvalidResponseError` instead of silently returning mock data. Visual search no longer invents similarity scores; recommendations no longer invent reasons/scores; search results without a backend score stay unscored. Routes show error and retry states | `client.ts`, `services.ts`, `types.ts`, `demo-mode-banner.tsx` (new), `__root.tsx`, routes, cards |
+| D-3 | Invented dashboard KPIs and charts removed; product count comes from `/api/products` `total`; landing/login/signup marketing claims (31% lift, 10k free queries, free delivery) removed; the landing chat example is labelled "Illustrative" | `dashboard.tsx`, `index.tsx`, `login.tsx`, `signup.tsx`, `product.$productId.tsx` |
+| D-4 | Axios response interceptor: a 401 on a request that carried a token clears the token and dispatches `catalogiq:session-expired`; `AuthProvider` signs the user out in the UI | `client.ts`, `auth-context.tsx` |
+| D-5 | Tracking no longer logs every event or success; failures are logged with `console.warn` only in development builds | `tracking.ts` |
+
+Documentation: `VITE_USE_MOCKS` and the 401 behaviour documented in `backend/README.md` §8.
+
+**Validation (2026-12-08):** `tsc --noEmit` 0 errors; ESLint 0 errors, 10 warnings (unchanged, generated `ui/` files); `vite build` succeeds; backend `pytest -q tests` **942 passed**; no `PRODUCTS[0]` fallback or `console.log` left in `src/`. Not performed: manual browser checks with the backend up and down (no frontend test runner until WS-K). These should be done in the Lovable preview after the merge.
+
 ## 4. Pending workstreams
 
 | WS | Name | Priority | Status |
 |---|---|---|---|
-| WS-B2 | API input bounds & log hygiene | P1 | Implementation approved, awaiting staging (see §3) |
+| WS-D | Frontend data honesty | P0 | Implemented and validated; PR open; merge waits for owner approval of D-2/D-3 (see §3a) |
 | WS-E4 | Continuous integration | P1 | Not started (needs npm-vs-bun decision) |
-| WS-D | Frontend data honesty | P0 | Not started (D-2, D-3 need approval) |
 | WS-G | Visual search performance & safety | P1 | Not started |
 | WS-B4 | Auth hardening & dependency upgrades | P1 | Not started |
 | WS-B3 | Abuse protection | P1 | Not started |
@@ -132,7 +151,7 @@ Carried forward from Phase 1 (`backend/eval/BASELINE.md` §7.5) and still open:
 
 New from this audit (details and IDs in MASTER_ROADMAP §4):
 - **F-01** product page shows the wrong product for unknown IDs. **F-02** silent mock fallback. **F-03** fabricated dashboard metrics.
-- **F-04** non-finite budget → 500: fixed by WS-B2 in the working tree, still open on `main` until merged. **F-05** intent substring misclassification. **F-06** recommendation branch ignores `top_k`.
+- **F-04** non-finite budget → 500: fixed by WS-B2 (PR #43, merged). **F-05** intent substring misclassification. **F-06** recommendation branch ignores `top_k`.
 - **S-01…S-13** security findings, notably no rate limiting, unbounded inputs, dependency advisories, no unique email index.
 - **P-01** visual search blocks the event loop.
 
@@ -149,6 +168,7 @@ New from this audit (details and IDs in MASTER_ROADMAP §4):
 | 2026-11-30 | WS-B2 approved with conditions; limits revised (query 2000, no budget cap, priority unchanged) to avoid rejecting legitimate frontend input | Owner / implementation |
 | 2026-11-30 | WS-B2 diff review accepted. Stylist pass-through tests added on request. Standalone scripts (`check_*`, `create_hm_embeddings`) losing the "MongoDB connected" line is accepted; no logging setup added to scripts | Owner |
 | 2026-11-30 | Execution mission issued. Workstream order set by the owner: WS-B2 → WS-D → WS-E4 → WS-G → WS-B4 → WS-B3 → WS-H → WS-K → WS-I → WS-L → WS-C → WS-J → WS-M. Git checkpoints stay under the owner's explicit control for every step | Owner |
+| 2026-12-08 | Autonomous execution mode issued: routine git steps (branch, commit, push, PR, CI fixes, merge when safety gates pass) no longer need per-step approval. Protected operations and open product decisions still go to the owner | Owner |
 | 2026-11-30 | Continue Phase 1 workstream IDs (WS-B/C/D/E) for unfinished planned work; new workstreams start at WS-G | Audit (proposed) |
 
 ## 7. Open questions for the owner
@@ -171,6 +191,6 @@ New from this audit (details and IDs in MASTER_ROADMAP §4):
 
 ## 9. Next tasks
 
-1. **WS-B2:** implementation and diff review are approved; next is the owner's staging approval. Then, with approval at each step: Stage → Review staged diff → Branch → Commit → Push → PR → Review → Merge → Post-merge verification.
-2. Owner answers the remaining §7 questions (package manager, mock fallback, search v2 default).
-3. After WS-B2 is merged and verified: **WS-D** (frontend correctness), then WS-E4, following the owner's order in §6.
+1. **WS-D:** owner approves D-2/D-3 (§7 Q2), then merge the open PR and verify after the merge.
+2. Owner answers the package-manager question (§7 Q1), which blocks WS-E4 and WS-K.
+3. Then WS-E4 → WS-G → WS-B4 → WS-B3 → … in the owner's order (§6).
