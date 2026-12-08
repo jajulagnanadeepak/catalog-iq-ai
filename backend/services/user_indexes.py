@@ -28,6 +28,21 @@ async def find_duplicate_emails(users) -> list[dict]:
     return [{"email": r["_id"], "count": r["count"]} for r in rows]
 
 
+async def _has_unique_email_index(users) -> bool:
+    """True if any unique index on exactly ``{email: 1}`` already exists.
+
+    Databases created before WS-B4 may already carry one under another name
+    (for example ``unique_user_email``); creating ours would then fail with
+    IndexOptionsConflict and stop startup. That index gives the same
+    guarantee, so it is reused, never dropped or renamed.
+    """
+    info = await users.index_information()
+    return any(
+        spec.get("unique") and list(spec.get("key", [])) == [("email", 1)]
+        for spec in info.values()
+    )
+
+
 async def ensure_user_indexes(db) -> None:
     users = db["users"]
     duplicates = await find_duplicate_emails(users)
@@ -40,6 +55,7 @@ async def ensure_user_indexes(db) -> None:
         )
         logger.critical(message)
         raise DuplicateEmailsError(message)
-    await users.create_index("email", unique=True, name=EMAIL_INDEX_NAME)
+    if not await _has_unique_email_index(users):
+        await users.create_index("email", unique=True, name=EMAIL_INDEX_NAME)
     # WS-M: order history lookups.
     await db["orders"].create_index([("user_id", 1), ("created_at", -1)], name="user_orders_idx")

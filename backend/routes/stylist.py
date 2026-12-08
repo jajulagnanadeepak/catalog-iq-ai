@@ -166,6 +166,24 @@ def bound_candidates(ranked: list[dict]) -> list[dict]:
     return sorted(keep, key=lambda p: order[id(p)])
 
 
+def no_outfit_summary(candidates: dict, categories: list[str]) -> str:
+    """Why no first look was found, with the real cheapest total if any."""
+    missing = [c for c in categories if not candidates.get(c)]
+    if missing:
+        return (
+            "No complete outfit is possible: nothing in "
+            + ", ".join(missing)
+            + " fits this budget and your preferences."
+        )
+    cheapest = sum(
+        min(float(p.get("price", 0)) for p in candidates[c]) for c in categories
+    )
+    return (
+        "No complete outfit (top, trousers and footwear) fits this budget. "
+        f"The cheapest available combination costs ${cheapest:,.2f}."
+    )
+
+
 def product_score(product: dict, payload: StylistPayload) -> tuple:
     return (
         score_product(product, payload) + category_bonus(product, payload),
@@ -288,6 +306,8 @@ async def generate_stylist_looks(
                 "summary": (
                     "No additional distinct complete outfit fits "
                     "your budget using the available products."
+                    if index > 0
+                    else no_outfit_summary(category_candidates, required_categories)
                 ),
                 "items": [],
                 "total": 0,

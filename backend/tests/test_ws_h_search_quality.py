@@ -166,3 +166,37 @@ def test_stylist_candidates_are_bounded_and_keep_cheap_items():
     assert kept[:TOP_PER_CATEGORY] == ranked[:TOP_PER_CATEGORY]
     assert {p["id"] for p in kept[TOP_PER_CATEGORY:]} == {str(i) for i in range(190, 200)}
     assert bound_candidates(ranked[:5]) == ranked[:5]
+
+
+# ---- live run 2026-12-09: budgets written in words -------------------------
+
+@pytest.mark.parametrize("query, expected", [
+    ("I need a warm jacket under 100 dollars", ("USD", 100.0)),
+    ("shoes for 2,000 rupees", ("INR", 2000.0)),
+    ("bag within 50 euros", ("EUR", 50.0)),
+    ("shirts under $200", ("USD", 200.0)),
+    ("₹1500 kurta", ("INR", 1500.0)),
+])
+def test_budget_amounts_with_currency_words(query, expected):
+    from services.budget_service import BudgetService
+
+    parsed = BudgetService.__new__(BudgetService).parse_budget(query)
+    assert (parsed["currency"], parsed["max_price"]) == expected
+
+
+def test_budget_words_are_removed_from_product_query():
+    from services.budget_service import BudgetService
+
+    svc = BudgetService.__new__(BudgetService)
+    assert svc.extract_product_query("warm jacket under 100 dollars") == "warm jacket"
+    assert svc.extract_product_query("no budget here") == "no budget here"
+    assert svc.parse_budget("size 42 shoes") is None
+
+
+def test_stylist_first_look_explains_cheapest_outfit():
+    """Live run 2026-12-09: a $400 budget gave 'No additional outfit' with no reason."""
+    from routes.stylist import no_outfit_summary
+
+    cands = {"tops": [{"price": 79}], "trousers": [{"price": 135}], "footwear": [{"price": 295}, {"price": 490}]}
+    assert "$509.00" in no_outfit_summary(cands, ["tops", "trousers", "footwear"])
+    assert "trousers" in no_outfit_summary({**cands, "trousers": []}, ["tops", "trousers", "footwear"])
