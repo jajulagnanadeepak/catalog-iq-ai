@@ -198,10 +198,11 @@ function ProfilePage() {
                 <h2 className="text-sm font-semibold">Account security</h2>
               </div>
               <p className="text-sm text-muted-foreground">
-                Your workspace is secured with JWT authentication and encrypted sessions.
+                You sign in with a JSON Web Token that expires after a set time. Password reset is
+                not available yet.
               </p>
-              <Button variant="outline" onClick={() => toast.info("Password reset link requested")}>
-                Reset password
+              <Button variant="outline" disabled>
+                Reset password (not available)
               </Button>
             </Card>
           </div>

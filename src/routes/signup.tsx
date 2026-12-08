@@ -70,7 +70,9 @@ function SignupPage() {
           <Logo />
           <div>
             <h1 className="text-2xl font-semibold">Create your workspace</h1>
-            <p className="mt-1 text-sm text-muted-foreground">Free for the first 10k queries.</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Save your profile and style preferences.
+            </p>
           </div>
 
           <form className="space-y-4" onSubmit={submit}>

@@ -64,7 +64,7 @@ function LoginPage() {
             Discovery that understands intent, not keywords.
           </h2>
           <p className="mt-4 max-w-sm text-primary-foreground/85">
-            Teams using CatalogIQ AI see a 31% lift in add-to-cart rate within the first quarter.
+            Search in plain language, build outfits and plan purchases within a budget.
           </p>
         </div>
         <p className="text-xs text-primary-foreground/70">© CatalogIQ AI</p>

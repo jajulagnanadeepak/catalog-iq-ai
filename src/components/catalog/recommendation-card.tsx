@@ -23,8 +23,9 @@ export function RecommendationCard({ recommendation }: { recommendation: Recomme
     typeof product.rating === "number" && Number.isFinite(product.rating)
       ? product.rating.toFixed(1)
       : null;
+  // Only the backend's own ranking score is shown; none is invented.
   const score =
-    typeof ranking_score === "number" && Number.isFinite(ranking_score) ? ranking_score : 0.8;
+    typeof ranking_score === "number" && Number.isFinite(ranking_score) ? ranking_score : null;
 
   return (
     <Card className="flex gap-4 p-4 shadow-card transition-all hover:-translate-y-0.5 hover:shadow-elevated">
@@ -72,12 +73,18 @@ export function RecommendationCard({ recommendation }: { recommendation: Recomme
           {formattedPrice && <span className="text-sm font-semibold">{formattedPrice}</span>}
         </div>
 
-        <div className="mt-3 flex items-center gap-3">
-          <Progress value={Math.max(0, Math.min(100, score * 100))} className="h-1.5" />
-          <span className="shrink-0 text-xs text-muted-foreground">
-            Ranking score: {Math.round(score * 100)}/100
-          </span>
-        </div>
+        {score !== null && (
+          <div className="mt-3 flex items-center gap-3">
+            <Progress
+              value={Math.max(0, Math.min(100, score * 100))}
+              className="h-1.5"
+              aria-label="Ranking score"
+            />
+            <span className="shrink-0 text-xs text-muted-foreground">
+              Ranking score: {score.toFixed(2)}
+            </span>
+          </div>
+        )}
       </div>
     </Card>
   );

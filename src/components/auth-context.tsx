@@ -11,6 +11,7 @@ import {
   type UpdateProfilePayload,
   type UserProfile,
 } from "@/lib/api/auth";
+import { SESSION_EXPIRED_EVENT } from "@/lib/api/client";
 
 interface AuthContextType {
   user: UserProfile | null;
@@ -50,6 +51,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     void refreshUser();
+  }, []);
+
+  // The API client clears an expired token; mirror that in the UI state.
+  useEffect(() => {
+    const onExpired = () => setUser(null);
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
   }, []);
 
   const login = async (payload: LoginPayload): Promise<UserProfile> => {

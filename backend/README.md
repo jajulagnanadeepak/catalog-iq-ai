@@ -160,6 +160,16 @@ The frontend's API client uses `VITE_API_BASE_URL` if set, otherwise `/api`
 `VITE_API_BASE_URL` directly at the backend, the frontend's origin must be in
 `ALLOWED_ORIGINS`.
 
+If the backend can't be reached or returns an error, pages show an error state
+with a retry button. To explore the UI without a backend, set
+`VITE_USE_MOCKS=true`: requests that cannot reach the server then return
+built-in sample data, and a "Demo mode" banner is shown on every page. HTTP
+errors such as 404 or 422 are always shown as errors, even in mock mode. Leave
+the flag unset in any real deployment.
+
+A 401 response to a request that carried a login token clears the token and
+signs the user out in the UI.
+
 ---
 
 ## API Endpoints

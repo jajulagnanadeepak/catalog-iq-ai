@@ -1,4 +1,4 @@
-﻿import axios from "axios";
+import axios from "axios";
 import { apiClient } from "@/lib/api/client";
 
 const SESSION_STORAGE_KEY = "catalogiq.session_id";
@@ -27,27 +27,21 @@ export async function trackShoppingEvent(
     product_id: product.id,
   };
 
-  console.log("[Shopping tracking] Event:", payload);
-  console.log("[Shopping tracking] API base URL:", apiClient.defaults.baseURL);
-
   try {
-    const response = await apiClient.post("/intent/event", payload);
-
-    console.log("[Shopping tracking] Success:", {
-      status: response.status,
-      data: response.data,
-    });
+    await apiClient.post("/intent/event", payload);
   } catch (error: unknown) {
-    if (axios.isAxiosError(error)) {
-      console.error("[Shopping tracking] Request failed:", {
-        message: error.message,
-        status: error.response?.status,
-        response: error.response?.data,
-        url: error.config?.url,
-        baseURL: error.config?.baseURL,
-      });
-    } else {
-      console.error("[Shopping tracking] Unexpected error:", error);
+    // Tracking is best-effort and must never break the page. Details are
+    // logged only in development builds.
+    if (import.meta.env.DEV) {
+      if (axios.isAxiosError(error)) {
+        console.warn("[Shopping tracking] Request failed:", {
+          message: error.message,
+          status: error.response?.status,
+          url: error.config?.url,
+        });
+      } else {
+        console.warn("[Shopping tracking] Unexpected error:", error);
+      }
     }
   }
 }

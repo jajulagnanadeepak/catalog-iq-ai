@@ -1,4 +1,5 @@
-import { apiClient, requestWithFallback } from "./client";
+import { apiClient, isNetworkError, requestWithFallback, USE_MOCKS } from "./client";
+import { InvalidResponseError, isHttpStatus, NotFoundError } from "./errors";
 import { PRODUCTS } from "./mock";
 import type {
   BudgetPayload,
@@ -14,6 +15,7 @@ import type {
   SeasonalResult,
   StylistLook,
   StylistPayload,
+  VisualSearchItem,
   VisualSearchResult,
 } from "./types";
 
@@ -198,27 +200,41 @@ export function getProducts(query: ProductQuery = {}) {
           },
         };
       }
-      return { data: paginate(PRODUCTS, query.page ?? 1, query.pageSize ?? 8) };
+      throw new InvalidResponseError("The product list response was not in the expected format.");
     },
     () => paginate(filterSort(query), query.page ?? 1, query.pageSize ?? 8),
   );
 }
 
-/** GET /products/:id */
-export function getProduct(id: string) {
-  return requestWithFallback<Product>(
-    () => apiClient.get(`/products/${id}`),
-    () => PRODUCTS.find((product) => product.id === id) ?? PRODUCTS[0]!,
-  );
+/**
+ * GET /products/:id
+ *
+ * Throws NotFoundError for an unknown ID (HTTP 404, or an ID missing from the
+ * mock data in mock mode) and InvalidResponseError for an empty or malformed
+ * response. Never substitutes a different product.
+ */
+export async function getProduct(id: string): Promise<Product> {
+  try {
+    const response = await apiClient.get(`/products/${encodeURIComponent(id)}`);
+    const product = normalizeProduct(response.data);
+    if (!product) {
+      throw new InvalidResponseError("The product response was empty or malformed.");
+    }
+    return product;
+  } catch (error) {
+    if (isHttpStatus(error, 404)) {
+      throw new NotFoundError(`Product "${id}" was not found.`);
+    }
+    if (USE_MOCKS && isNetworkError(error)) {
+      const product = PRODUCTS.find((candidate) => candidate.id === id);
+      if (!product) throw new NotFoundError(`Product "${id}" was not found in the demo data.`);
+      return product;
+    }
+    throw error;
+  }
 }
 
-/** POST /semantic-search */
-
-/** POST /semantic-search — semantic product discovery */
-
 /** POST /semantic-search — map the backend semantic-search response. */
-
-/** POST /semantic-search — map actual backend results. */
 export async function postSearch(payload: SearchPayload): Promise<SearchResult> {
   const response = await apiClient.post("/semantic-search", payload);
   const data: unknown = response.data;
@@ -272,15 +288,16 @@ export async function postSearch(payload: SearchPayload): Promise<SearchResult> 
             : true,
     };
 
-    const score = entry["score"];
+    // The backend reranker's score. Results without one (for example the
+    // recommendation branch) stay unscored instead of being shown as 0.
+    const rawScore = entry["score"];
+    const score = typeof rawScore === "number" && Number.isFinite(rawScore) ? rawScore : undefined;
 
-    return [
-      {
-        product,
-        score: typeof score === "number" && Number.isFinite(score) ? score : 0,
-      },
-    ];
+    return [{ product, score }];
   });
+
+  // Unscored results keep their backend order when sorted by relevance.
+  const scoreOf = (item: { score: number | undefined }) => item.score ?? 0;
 
   // Apply filters to the products returned by semantic search.
   const filtered = mapped.filter(({ product }) => {
@@ -320,7 +337,7 @@ export async function postSearch(payload: SearchPayload): Promise<SearchResult> 
         const aValid = Number.isFinite(aPrice) && aPrice > 0;
         const bValid = Number.isFinite(bPrice) && bPrice > 0;
 
-        if (!aValid && !bValid) return b.score - a.score;
+        if (!aValid && !bValid) return scoreOf(b) - scoreOf(a);
         if (!aValid) return 1;
         if (!bValid) return -1;
         return aPrice - bPrice;
@@ -334,7 +351,7 @@ export async function postSearch(payload: SearchPayload): Promise<SearchResult> 
         const aValid = Number.isFinite(aPrice) && aPrice > 0;
         const bValid = Number.isFinite(bPrice) && bPrice > 0;
 
-        if (!aValid && !bValid) return b.score - a.score;
+        if (!aValid && !bValid) return scoreOf(b) - scoreOf(a);
         if (!aValid) return 1;
         if (!bValid) return -1;
         return bPrice - aPrice;
@@ -348,7 +365,7 @@ export async function postSearch(payload: SearchPayload): Promise<SearchResult> 
         const aValid = Number.isFinite(aRating) && aRating > 0;
         const bValid = Number.isFinite(bRating) && bRating > 0;
 
-        if (!aValid && !bValid) return b.score - a.score;
+        if (!aValid && !bValid) return scoreOf(b) - scoreOf(a);
         if (!aValid) return 1;
         if (!bValid) return -1;
         return bRating - aRating;
@@ -357,7 +374,7 @@ export async function postSearch(payload: SearchPayload): Promise<SearchResult> 
 
     case "relevance":
     default:
-      filtered.sort((a, b) => b.score - a.score);
+      filtered.sort((a, b) => scoreOf(b) - scoreOf(a));
       break;
   }
 
@@ -373,10 +390,9 @@ export async function postSearch(payload: SearchPayload): Promise<SearchResult> 
     pageSize,
     total,
     interpretation: "Semantic search results ranked by relevance to your query.",
-    matches: pageItems.map(({ product, score }) => ({
-      productId: product.id,
-      score,
-    })),
+    matches: pageItems.flatMap(({ product, score }) =>
+      score === undefined ? [] : [{ productId: product.id, score }],
+    ),
   };
 }
 
@@ -399,49 +415,63 @@ export function getRecommendations(limit = 6) {
           const product = normalizeProduct(rawProduct);
           if (!product) return null;
 
-          return {
+          const rankingScore = getNumber(entry, ["ranking_score", "score"]);
+
+          const recommendation: Recommendation = {
             id: getString(entry, ["id"]) ?? `r-${index}`,
             title: getString(entry, ["title"]) ?? "Recommended for you",
             reason: getString(entry, ["reason"]) ?? "",
-            ranking_score: getNumber(entry, ["ranking_score", "score"]) ?? 0.8,
+            ...(rankingScore !== undefined ? { ranking_score: rankingScore } : {}),
             product,
           };
+          return recommendation;
         })
-        .filter(Boolean) as Recommendation[];
+        .filter((item): item is Recommendation => item !== null);
 
       return { data: mapped };
     },
+    // Mock mode only: sample products, clearly labelled, with no invented
+    // reasons or scores.
     () =>
       PRODUCTS.slice(0, limit).map((product, index) => ({
         id: `r-${index}`,
-        title: [
-          "Because you viewed outerwear",
-          "Trending in your size",
-          "Frequently bought together",
-          "Matches your saved palette",
-          "Restocked near you",
-          "High value pick",
-        ][index % 6]!,
-        reason: [
-          "Similar silhouette and fabric weight to items in your history.",
-          "Popular with shoppers who share your style graph.",
-          "Completes 3 of your saved looks.",
-          "Colour-matched to your last two purchases.",
-          "Back in stock in the size you follow.",
-          "Best price-to-rating ratio in this category.",
-        ][index % 6]!,
-        ranking_score: 0.72 + ((index * 4) % 25) / 100,
+        title: "Sample product (demo data)",
+        reason: "Shown from built-in demo data because the backend is unavailable.",
         product,
       })),
   );
 }
 
 /** POST /stylist */
+function parseStylistLooks(data: unknown): StylistLook[] {
+  if (!Array.isArray(data)) {
+    throw new InvalidResponseError("The stylist response was not in the expected format.");
+  }
 
-/** POST /stylist */
+  return data.flatMap((entry: unknown, index: number) => {
+    if (!isRecord(entry)) return [];
+    const items = Array.isArray(entry["items"])
+      ? entry["items"].map(mapApiProduct).filter((p): p is Product => p !== null)
+      : [];
+    return [
+      {
+        id: getString(entry, ["id"]) ?? `look-${index + 1}`,
+        title: getString(entry, ["title"]) ?? `Look ${index + 1}`,
+        summary: getString(entry, ["summary"]) ?? "",
+        items,
+        total: getNumber(entry, ["total"]) ?? items.reduce((sum, p) => sum + p.price, 0),
+      },
+    ];
+  });
+}
+
 export function postStylist(payload: StylistPayload) {
   return requestWithFallback<StylistLook[]>(
-    () => apiClient.post("/stylist", payload),
+    async () => {
+      const response = await apiClient.post("/stylist", payload);
+      return { data: parseStylistLooks(response.data) };
+    },
+    // Mock mode only: a client-side approximation over the demo data.
     () => {
       const budget =
         typeof payload.budget === "number" && payload.budget > 0 ? payload.budget : Infinity;
@@ -575,8 +605,14 @@ export async function postBudget(payload: BudgetPayload): Promise<BudgetResult> 
         allocations,
       };
     }
-    return data;
-  } catch {
+    throw new InvalidResponseError("The budget response was not in the expected format.");
+  } catch (error) {
+    // Mock mode only, and only when the backend could not be reached:
+    // a client-side approximation over the demo data.
+    if (!(USE_MOCKS && isNetworkError(error))) {
+      throw error;
+    }
+
     const requestedCategories =
       payload.categories.length > 0 ? payload.categories : ["Tops", "Footwear", "Bags"];
 
@@ -665,30 +701,35 @@ export async function postVisualSearch(file: File): Promise<VisualSearchResult> 
   form.append("image", file, file.name);
 
   try {
-    const response = await apiClient.post<VisualSearchResult>("/visual-search", form, {
+    const response = await apiClient.post("/visual-search", form, {
       transformRequest: [(data) => data],
     });
 
-    const data = response.data;
-    if (isRecord(data) && Array.isArray(data["items"])) {
-      const items = (data["items"] as unknown[]).map(mapApiProduct).filter(Boolean) as (Product & {
-        similarity?: number;
-      })[];
-
-      return {
-        detected: Array.isArray(data["detected"]) ? (data["detected"] as string[]) : [],
-        items,
-      };
+    const data: unknown = response.data;
+    if (!isRecord(data) || !Array.isArray(data["items"])) {
+      throw new InvalidResponseError("The visual search response was not in the expected format.");
     }
-    return response.data;
-  } catch (err) {
-    console.warn("Visual search backend call failed, using catalog fallback:", err);
-    const detected = ["Apparel", "Fashion", "Pattern match"];
-    const items = PRODUCTS.slice(0, 6).map((p, idx) => ({
-      ...p,
-      similarity: Number((0.92 - idx * 0.04).toFixed(2)),
-    }));
+
+    const items = data["items"].flatMap((entry: unknown): VisualSearchItem[] => {
+      const product = mapApiProduct(entry);
+      if (!product) return [];
+      // Keep the backend's CLIP cosine similarity; never invent one.
+      const similarity = isRecord(entry) ? getNumber(entry, ["similarity"]) : undefined;
+      return [similarity !== undefined ? { ...product, similarity } : product];
+    });
+
+    const detected = Array.isArray(data["detected"])
+      ? data["detected"].filter((d): d is string => typeof d === "string" && d.trim().length > 0)
+      : [];
+
     return { detected, items };
+  } catch (error) {
+    // Mock mode only: demo products without similarity scores, because
+    // nothing was compared.
+    if (USE_MOCKS && isNetworkError(error)) {
+      return { detected: [], items: PRODUCTS.slice(0, 6) };
+    }
+    throw error;
   }
 }
 
@@ -696,8 +737,8 @@ export async function postVisualSearch(file: File): Promise<VisualSearchResult> 
 export function getSeasonal(season: string) {
   return requestWithFallback<SeasonalResult>(
     async () => {
-      const response = await apiClient.get<SeasonalResult>("/seasonal", { params: { season } });
-      const rawData = response.data;
+      const response = await apiClient.get("/seasonal", { params: { season } });
+      const rawData: unknown = response.data;
       if (isRecord(rawData) && Array.isArray(rawData["items"])) {
         const items = rawData["items"].map(mapApiProduct).filter(Boolean) as Product[];
         return {
@@ -708,8 +749,9 @@ export function getSeasonal(season: string) {
           },
         };
       }
-      return { data: rawData };
+      throw new InvalidResponseError("The seasonal response was not in the expected format.");
     },
+    // Mock mode only: keyword matching over the demo data.
     () => {
       const norm = season.toLowerCase();
       const filtered = PRODUCTS.filter((p) => {
@@ -735,8 +777,8 @@ export function getSeasonal(season: string) {
       });
       return {
         season,
-        headline: `Curated ${season.toLowerCase()} recommendations from our catalog.`,
-        items: filtered.length > 0 ? filtered : PRODUCTS.slice(0, 4),
+        headline: `${season} picks from the built-in demo data.`,
+        items: filtered,
       };
     },
   );

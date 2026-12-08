@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Camera, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/layout/app-shell";
@@ -9,8 +9,10 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ProductCard } from "@/components/catalog/product-card";
 import { ProductGridSkeleton } from "@/components/catalog/skeletons";
+import { getApiErrorMessage } from "@/lib/api/errors";
 import { postVisualSearch } from "@/lib/api/services";
-import type { Product } from "@/lib/api/types";
+
+const SEARCH_FAILED = "An error occurred while comparing your image with catalog items.";
 
 export const Route = createFileRoute("/visual-search")({
   head: () => ({
@@ -18,7 +20,7 @@ export const Route = createFileRoute("/visual-search")({
       { title: "Visual Search — CatalogIQ AI" },
       {
         name: "description",
-        content: "Upload an image and match it against the catalog by shape, colour and texture.",
+        content: "Upload an image and find visually similar catalog products.",
       },
       { property: "og:title", content: "Visual Search — CatalogIQ AI" },
       { property: "og:description", content: "Image-based product matching across your catalog." },
@@ -34,8 +36,14 @@ function VisualSearchPage() {
 
   const search = useMutation({
     mutationFn: postVisualSearch,
-    onError: () => toast.error("Couldn't analyse that image. Please try another."),
+    onError: (error) => toast.error(getApiErrorMessage(error, SEARCH_FAILED)),
   });
+
+  // Release the preview's object URL when it is replaced or the page unmounts.
+  useEffect(() => {
+    if (!preview) return;
+    return () => URL.revokeObjectURL(preview);
+  }, [preview]);
 
   function handleFile(file?: File | null) {
     if (!file) return;
@@ -128,7 +136,7 @@ function VisualSearchPage() {
               <div className="space-y-1">
                 <p className="font-semibold text-foreground">Failed to analyze image</p>
                 <p className="max-w-sm text-sm text-muted-foreground">
-                  An error occurred while comparing with catalog items.
+                  {getApiErrorMessage(search.error, SEARCH_FAILED)}
                 </p>
               </div>
               <Button size="sm" variant="outline" onClick={handleRetry}>
@@ -142,7 +150,9 @@ function VisualSearchPage() {
                   <ProductCard
                     key={p.id}
                     product={p}
-                    score={(p as Product & { similarity?: number }).similarity}
+                    score={p.similarity}
+                    scoreLabel="Similarity"
+                    scoreDescription="CLIP image-embedding cosine similarity computed by the backend (higher is more similar; not a percentage)."
                   />
                 ))}
               </div>

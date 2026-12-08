@@ -39,6 +39,7 @@ export interface SearchPayload extends ProductQuery {
 
 export interface SearchResult extends Paginated<Product> {
   interpretation: string;
+  /** Backend relevance scores, only for results the backend scored. */
   matches: { productId: string; score: number }[];
 }
 
@@ -46,9 +47,13 @@ export interface Recommendation {
   id: string;
   title: string;
   reason: string;
-  ranking_score: number;
+  /** Backend ranking score (0–0.95); absent when the backend sent none. */
+  ranking_score?: number;
   product: Product;
 }
+
+/** A visual-search result. `similarity` is the backend's CLIP cosine similarity. */
+export type VisualSearchItem = Product & { similarity?: number };
 
 export interface StylistPayload {
   occasion: string;
@@ -95,8 +100,9 @@ export interface CopilotReply {
 }
 
 export interface VisualSearchResult {
+  /** Attributes the backend detected in the image (it currently returns none). */
   detected: string[];
-  items: Product[];
+  items: VisualSearchItem[];
 }
 
 export interface SeasonalResult {
