@@ -17,8 +17,8 @@ Phase 1 is in `PHASE1_PLAN.md` and `backend/eval/BASELINE.md`.
 | HEAD (`main`) | `35582a1` — Merge PR #45 (WS-E4), in sync with `origin/main` |
 | Working tree | Clean |
 | Deployment | Not publicly deployed (owner-confirmed 2026-11-30) |
-| Current workstream | **WS-G** — Visual search performance & safety: G-1 implemented on `perf/ws-g-visual-search`, 947 backend tests pass; G-2 deferred |
-| Next workstream | WS-B4 (auth hardening & dependency upgrades) |
+| Current workstream | **WS-B4** — Auth hardening & dependency upgrades (not started). WS-G G-1 merged (PR #47, `5222578`); G-2 deferred |
+| Next workstream | WS-B3 (rate limiting & security headers) |
 
 ## 2. Verification results (2026-11-30, `main` @ `60e2824`)
 
@@ -213,6 +213,6 @@ New from this audit (details and IDs in MASTER_ROADMAP §4):
 
 ## 9. Next tasks
 
-1. **WS-G:** G-1 merged via PR; G-2 (precomputed catalogue image embeddings) deferred until the catalogue grows (WS-C).
+1. **WS-G:** G-1 merged (PR #47, `5222578`); G-2 (precomputed catalogue image embeddings) deferred until the catalogue grows (WS-C).
 2. Owner: consider making the CI jobs required checks in branch protection; optionally confirm a failing test turns CI red.
 3. Then → WS-B4 → WS-B3 → WS-H → WS-K → … in the owner's order (§6).
