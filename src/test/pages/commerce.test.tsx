@@ -17,7 +17,16 @@ const coat = {
 
 const order = {
   id: "665f00000000000000000001",
-  items: [{ product_id: "p-001", name: "Wool Coat", unit_price: 289, currency: "USD", quantity: 1, line_total: 289 }],
+  items: [
+    {
+      product_id: "p-001",
+      name: "Wool Coat",
+      unit_price: 289,
+      currency: "USD",
+      quantity: 1,
+      line_total: 289,
+    },
+  ],
   total: 289,
   currency: "USD",
   status: "placed",
@@ -41,12 +50,16 @@ describe("orders and demo checkout (WS-M)", () => {
     onApi("GET /orders", { data: [order] });
     renderRoute("/orders");
 
-    await userEvent.click(await screen.findByRole("button", { name: /shopping cart with 1 items/i }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: /shopping cart with 1 items/i }),
+    );
     const dialog = await screen.findByRole("dialog");
     await userEvent.click(within(dialog).getByRole("button", { name: /checkout/i }));
 
     await waitFor(() =>
-      expect(requests.find((r) => r.method === "POST" && r.url?.includes("/orders"))?.data).toMatchObject({
+      expect(
+        requests.find((r) => r.method === "POST" && r.url?.includes("/orders"))?.data,
+      ).toMatchObject({
         items: [{ product_id: "p-001", quantity: 1 }],
       }),
     );
@@ -64,7 +77,9 @@ describe("orders and demo checkout (WS-M)", () => {
   it("shows inventory and all orders to admins", async () => {
     window.localStorage.setItem("catalogiq.token", "tok");
     onApi("GET /auth/me", { data: { ...customer, role: "admin" } });
-    onApi("GET /admin/inventory", { data: [{ product_id: "p-001", name: "Wool Coat", in_stock: true, quantity: 3 }] });
+    onApi("GET /admin/inventory", {
+      data: [{ product_id: "p-001", name: "Wool Coat", in_stock: true, quantity: 3 }],
+    });
     onApi("GET /admin/orders", { data: [{ ...order, email: "x@example.com" }] });
     renderRoute("/admin");
     expect(await screen.findByLabelText("Stock for Wool Coat")).toHaveValue("3");
