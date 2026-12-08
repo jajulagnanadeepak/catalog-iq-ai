@@ -102,6 +102,10 @@ class Settings(BaseSettings):
     )
     jwt_expire_minutes: int = Field(default=1440, alias="JWT_EXPIRE_MINUTES")
 
+    # Logging (WS-J): "text" or "json" (one JSON object per line).
+    log_format: Literal["text", "json"] = Field(default="text", alias="LOG_FORMAT")
+    log_level: str = Field(default="INFO", alias="LOG_LEVEL")
+
     # Abuse protection (WS-B3)
     rate_limit_enabled: bool = Field(default=True, alias="RATE_LIMIT_ENABLED")
     # Use X-Forwarded-For for the client IP. Only behind a trusted proxy.

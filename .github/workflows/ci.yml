@@ -123,3 +123,44 @@ jobs:
 
       - name: npm audit
         run: npm audit --omit=dev --package-lock-only || true
+
+  docker:
+    name: Backend Docker image (build + smoke test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      mongo:
+        image: mongo:7
+        ports: ["27017:27017"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Build image
+        run: docker build -t catalogiq-backend:ci backend
+
+      # Production mode with a throwaway secret and an empty local MongoDB.
+      # No FAISS artefacts: the API must still start, /health/live must be
+      # 200 and /health/ready an honest, trimmed 503.
+      - name: Run and probe
+        run: |
+          docker run -d --name api --network host \
+            -e APP_ENV=production \
+            -e MONGODB_URL=mongodb://127.0.0.1:27017 \
+            -e JWT_SECRET="$(openssl rand -base64 48)" \
+            -e ALLOWED_ORIGINS=https://app.example.com \
+            catalogiq-backend:ci
+          for i in $(seq 1 60); do
+            curl -fsS http://127.0.0.1:8000/health/live && break
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8000/health/live
+          code=$(curl -s -o ready.json -w '%{http_code}' http://127.0.0.1:8000/health/ready)
+          cat ready.json; echo
+          test "$code" = "503"
+          grep -q '"semantic_search":{"ok":false}' ready.json
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/docs)" = "404"
+          curl -sI http://127.0.0.1:8000/health/live | grep -qi '^strict-transport-security'
+          docker logs api 2>&1 | tail -5
+          docker logs api 2>&1 | grep -q '"logger": "catalogiq.access"'

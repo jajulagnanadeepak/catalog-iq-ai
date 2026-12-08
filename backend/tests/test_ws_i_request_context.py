@@ -63,3 +63,39 @@ def test_user_timestamps_are_timezone_aware():
 
     user = UserInDB(email="a@example.com", hashed_password="x")
     assert user.created_at.tzinfo is not None
+
+
+# ---- WS-J J-1: structured logging --------------------------------------------
+
+def test_access_log_has_method_path_status_latency_and_no_query(caplog):
+    client = make_app()
+    with caplog.at_level(logging.INFO, logger="catalogiq.access"):
+        client.get("/ok?email=secret@example.com", headers={"X-Request-ID": "r-9"})
+    rec = next(r for r in caplog.records if r.name == "catalogiq.access")
+    assert (rec.method, rec.path, rec.status) == ("GET", "/ok", 200)
+    assert rec.duration_ms >= 0
+    assert "secret" not in rec.getMessage()
+
+
+def test_json_formatter_includes_request_id_and_fields():
+    import json
+
+    from core.logging_config import JsonFormatter, RequestIdFilter
+    from core.request_context import request_id_var
+
+    token = request_id_var.set("abc")
+    try:
+        record = logging.LogRecord("catalogiq.access", logging.INFO, __file__, 1, "GET /x 200", None, None)
+        record.method, record.path, record.status, record.duration_ms = "GET", "/x", 200, 1.5
+        RequestIdFilter().filter(record)
+        entry = json.loads(JsonFormatter().format(record))
+    finally:
+        request_id_var.reset(token)
+    assert entry["request_id"] == "abc" and entry["status"] == 200 and entry["level"] == "INFO"
+
+
+def test_failed_request_is_access_logged_as_500(caplog):
+    client = make_app()
+    with caplog.at_level(logging.INFO, logger="catalogiq.access"):
+        client.get("/boom")
+    assert any(r.name == "catalogiq.access" and r.status == 500 for r in caplog.records)

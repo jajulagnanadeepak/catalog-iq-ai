@@ -21,6 +21,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from config import settings
+from core.logging_config import configure_logging
 from core.request_context import RequestIdMiddleware, unhandled_exception_handler
 from core.security_headers import SecurityHeadersMiddleware
 from database.connection import connect_db, close_db, get_database
@@ -49,10 +50,7 @@ from routes import (
 )
 
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-)
+configure_logging(settings.log_format, settings.log_level)
 logger = logging.getLogger("catalogiq")
 
 

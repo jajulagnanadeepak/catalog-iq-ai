@@ -335,7 +335,7 @@ but not finished); new workstreams start at WS-G.
 
 ### WS-C — Unified catalogue (P2, high risk)
 
-> **Status 2026-12-09:** implemented on `feat/ws-c-unified-catalogue`.
+> **Status 2026-12-09:** merged in PR #57 (`3c5b5bb`); C-2 `--apply` awaits owner review.
 > - **Canonical schema + unified reads** (`services/catalog.py`): `CatalogItem` maps both `products` (store: real price/stock, purchasable) and `catalog_products` (H&M reference: `price`/`rating`/`image`/`in_stock` = null, `purchasable: false`). `GET /api/products/{id}` resolves either id space, so **search results can now be opened** (root cause of F-01). The frontend labels reference items "Catalogue reference item" and never shows invented rating, stock or price; Add to cart is disabled. No DB writes.
 > - **C-1** `python -m scripts.profile_catalog` (read-only). Run 2026-12-09 on `CatalogIQ`: `products` 12 (100 % coverage); `catalog_products` 105,542 (price 0 %, image 0 %, description 99.6 %, 22,955 repeated names — expected for H&M colour variants).
 > - **C-2** `python -m database.migrations.canonical_catalog_001`: dry run by default, additive upserts into the new `catalog_items` only, `--apply --confirm <hash>` must match a fresh dry run, source counts re-checked, rollback = drop `catalog_items`. Dry run 2026-12-09: 105,554 mapped, 0 invalid, 0 id collisions, **report hash `cd53893d24762ec4`**. **`--apply` awaits owner review** (roadmap dependency); nothing reads `catalog_items` yet.
@@ -362,6 +362,8 @@ but not finished); new workstreams start at WS-G.
 - **I-5** Remove the silent client recreation in `get_database()` or log it as a warning (P-05).
 
 ### WS-J — Observability & deployment readiness (P2)
+
+> **Status 2026-12-09:** J-1 (`LOG_FORMAT=json`, request ID on every log line, `catalogiq.access` line per request with method/path/status/latency, no query strings), J-2 (`backend/Dockerfile`: Python 3.11, CPU torch, non-root, model cache volume, healthcheck, 1 worker; root `docker-compose.yml` with local MongoDB; CI job builds the image and smoke-tests production mode), J-4 (baseline SSR security headers; framing left open for the Lovable preview; full CSP left to the host) implemented on `ops/ws-j-deploy-readiness`. J-3 is delivered as `DEPLOYMENT.md` in WS-L. J-5 (`articles.csv` to LFS) **not done**: it rewrites history or the remote, which AGENTS.md forbids without the owner.
 
 - **J-1** Structured JSON logging with request IDs and latency per route.
 - **J-2** Backend `Dockerfile` (CPU torch, model cache volume, non-root user) and a `docker-compose.yml` with local MongoDB for development. 🔒(new infrastructure files; no hosted services)

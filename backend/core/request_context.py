@@ -8,6 +8,7 @@ report can be matched to the log without leaking internals.
 
 import logging
 import re
+import time
 import uuid
 from contextvars import ContextVar
 
@@ -16,6 +17,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 logger = logging.getLogger("catalogiq.errors")
+access_logger = logging.getLogger("catalogiq.access")
 
 REQUEST_ID_HEADER = "X-Request-ID"
 _SAFE_ID = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
@@ -28,12 +30,22 @@ class RequestIdMiddleware(BaseHTTPMiddleware):
         request_id = incoming if _SAFE_ID.match(incoming) else uuid.uuid4().hex
         token = request_id_var.set(request_id)
         request.state.request_id = request_id
+        started = time.perf_counter()
+        status = 500
         try:
             response = await call_next(request)
+            status = response.status_code
+            response.headers[REQUEST_ID_HEADER] = request_id
+            return response
         finally:
+            # WS-J J-1: one access line per request (no query string or body).
+            duration_ms = round((time.perf_counter() - started) * 1000, 1)
+            access_logger.info(
+                "%s %s %s %.1fms", request.method, request.url.path, status, duration_ms,
+                extra={"method": request.method, "path": request.url.path,
+                       "status": status, "duration_ms": duration_ms},
+            )
             request_id_var.reset(token)
-        response.headers[REQUEST_ID_HEADER] = request_id
-        return response
 
 
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
