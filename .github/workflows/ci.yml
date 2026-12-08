@@ -57,7 +57,7 @@ jobs:
           pip-audit --progress-spinner off || true
 
   frontend:
-    name: Frontend lint, typecheck and build
+    name: Frontend lint, typecheck, tests and build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -80,6 +80,9 @@ jobs:
 
       - name: Typecheck
         run: npm run typecheck
+
+      - name: Unit and page tests (Vitest)
+        run: npm test
 
       - name: Build
         run: npm run build
