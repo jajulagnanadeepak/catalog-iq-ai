@@ -17,6 +17,16 @@ def _reset_rate_limiter():
     limiter.reset()
 
 
+@pytest.fixture(autouse=True)
+def _reset_exchange_rate_cache():
+    """Exchange rates are cached per process (WS-H H-5); isolate tests."""
+    from services.exchange_rate_service import ExchangeRateService
+
+    ExchangeRateService.clear_cache()
+    yield
+    ExchangeRateService.clear_cache()
+
+
 class FakeIndex:
     """Minimal stand-in for a faiss.Index used by search.semantic_search."""
 

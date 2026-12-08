@@ -14,7 +14,13 @@ def no_env_flag(monkeypatch):
     monkeypatch.delenv("SEARCH_RERANK_VERSION", raising=False)
 
 
-def test_default_is_v1():
+def test_default_is_v2():
+    """WS-H H-4: v2 is the default; v1 remains selectable."""
+    assert Settings(_env_file=None).search_rerank_version == "v2"
+
+
+def test_v1_from_environment(monkeypatch):
+    monkeypatch.setenv("SEARCH_RERANK_VERSION", "v1")
     assert Settings(_env_file=None).search_rerank_version == "v1"
 
 

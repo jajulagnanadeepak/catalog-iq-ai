@@ -145,6 +145,27 @@ def matches_color_preferences(product: dict, payload: StylistPayload) -> bool:
 
 
 
+# WS-H H-6 (P-02): the outfit search is a Cartesian product of three
+# categories. Keep the best-scoring items plus the cheapest ones (so tight
+# budgets still find outfits): at most 30 per category, 27,000 combinations.
+TOP_PER_CATEGORY = 20
+CHEAPEST_PER_CATEGORY = 10
+
+
+def bound_candidates(ranked: list[dict]) -> list[dict]:
+    """Best-scoring items first, then the cheapest; order preserved by score."""
+    keep = ranked[:TOP_PER_CATEGORY]
+    seen = {id(p) for p in keep}
+    for p in sorted(ranked, key=lambda p: float(p.get("price", 0))):
+        if len(keep) >= TOP_PER_CATEGORY + CHEAPEST_PER_CATEGORY:
+            break
+        if id(p) not in seen:
+            keep.append(p)
+            seen.add(id(p))
+    order = {id(p): i for i, p in enumerate(ranked)}
+    return sorted(keep, key=lambda p: order[id(p)])
+
+
 def product_score(product: dict, payload: StylistPayload) -> tuple:
     return (
         score_product(product, payload) + category_bonus(product, payload),
@@ -203,7 +224,7 @@ async def generate_stylist_looks(
     category_candidates = {}
 
     for category in required_categories:
-        category_candidates[category] = sorted(
+        ranked_in_category = sorted(
             [
                 p for p in products
                 if category_key(p) == category
@@ -213,6 +234,7 @@ async def generate_stylist_looks(
             key=lambda p: product_score(p, payload),
             reverse=True,
         )
+        category_candidates[category] = bound_candidates(ranked_in_category)
 
     # Generate valid outfits by trying combinations, not greedily
     # selecting the most expensive top or trousers first.

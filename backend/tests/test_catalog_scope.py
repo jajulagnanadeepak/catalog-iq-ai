@@ -264,9 +264,10 @@ def no_env(monkeypatch):
     monkeypatch.delenv("SEARCH_RERANK_VERSION", raising=False)
 
 
-def test_flag_default_false(no_env):
+def test_flag_default_true(no_env):
+    """WS-H H-4: v2 with the S5 hard tier is the default."""
     s = Settings(_env_file=None)
-    assert s.search_v2_out_of_catalog is False and s.search_rerank_version == "v1"
+    assert s.search_v2_out_of_catalog is True and s.search_rerank_version == "v2"
 
 
 def test_flag_from_environment(no_env, monkeypatch):

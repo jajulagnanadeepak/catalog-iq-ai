@@ -9,7 +9,11 @@ class RecommendationEngine:
 
     async def recommend(self, query: str, limit: int = 10):
         products = await semantic_search(query)
+        return self.from_results(products, limit)
 
+    def from_results(self, products, limit: int = 10):
+        """Annotate already-retrieved (and possibly reranked) results:
+        de-duplicate by name and add a "reason" (WS-H H-2)."""
         recommendations = []
         seen_names = set()
 

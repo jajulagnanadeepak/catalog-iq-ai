@@ -111,20 +111,6 @@ async def search_products(request: SearchRequest):
     # 3. Recommendation intent
     # --------------------------------------------------
 
-    if intent["intent"] == "recommendation":
-
-        products = await recommendation_engine.recommend(
-            request.query
-        )
-
-        return {
-            "success": True,
-            "intent": intent,
-            "session_intent": session_intent,
-            "count": len(products),
-            "products": products,
-        }
-
     # --------------------------------------------------
     # 4. Retrieve candidate pool from FAISS
     # --------------------------------------------------
@@ -133,6 +119,33 @@ async def search_products(request: SearchRequest):
         request.query,
         top_k=100,
     )
+
+    # --------------------------------------------------
+    # 4b. Recommendation intent (WS-H H-2): same retrieval and reranking
+    #     (session-aware), then de-duplicated with reasons; honours top_k.
+    # --------------------------------------------------
+
+    if intent["intent"] == "recommendation":
+        selected_reranker = active_reranker()
+        reranked = selected_reranker.rerank(
+            query=request.query,
+            results=candidates,
+            limit=min(request.top_k * 2, 100),
+            max_category_ratio=0.35,
+            session_intent=session_intent,
+        )
+        products = recommendation_engine.from_results(reranked, request.top_k)
+        response = {
+            "success": True,
+            "intent": intent,
+            "session_intent": session_intent,
+            "retrieved_candidates": len(candidates),
+            "count": len(products),
+            "products": products,
+        }
+        if selected_reranker is not reranker:
+            response["rerank_version"] = selected_reranker.version
+        return response
 
     # --------------------------------------------------
     # 5. Personalized lightweight reranking

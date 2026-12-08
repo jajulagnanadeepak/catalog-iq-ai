@@ -123,22 +123,25 @@ class Settings(BaseSettings):
     # Search reranker used by POST /api/semantic-search. "v1" is the baseline;
     # "v2" adds the catalogue category vocabulary and diversity backfill
     # (Phase 1, S1 + S2). Any other value fails at startup.
+    # WS-H H-4: v2 with S3/S4/S5 is the default (eval/BASELINE.md §7:
+    # NDCG@10 0.62 -> 0.87, out-of-catalogue 0/24 -> 24/24). v1 stays
+    # selectable for comparison and rollback.
     search_rerank_version: Literal["v1", "v2"] = Field(
-        default="v1",
+        default="v2",
         alias="SEARCH_RERANK_VERSION",
     )
 
     # v2 only (Phase 1, S4): soft downranking of children's products for
     # queries that are not about children. No effect when the version is v1.
     search_v2_kids_downrank: bool = Field(
-        default=False,
+        default=True,
         alias="SEARCH_V2_KIDS_DOWNRANK",
     )
 
     # v2 only (Phase 1, S3-lite): +0.25 for products matching an explicitly
     # requested pattern, and navy -> dark blue in colour matching.
     search_v2_attribute_boost: bool = Field(
-        default=False,
+        default=True,
         alias="SEARCH_V2_ATTRIBUTE_BOOST",
     )
 
@@ -146,7 +149,7 @@ class Settings(BaseSettings):
     # catalogue does not carry return no products and out_of_catalog=true,
     # decided before FAISS retrieval.
     search_v2_out_of_catalog: bool = Field(
-        default=False,
+        default=True,
         alias="SEARCH_V2_OUT_OF_CATALOG",
     )
 

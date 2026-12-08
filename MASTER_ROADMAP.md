@@ -255,7 +255,7 @@ but not finished); new workstreams start at WS-G.
 
 ### WS-B3 — Abuse protection (P1)
 
-> **Status 2026-12-08:** B3-1 (in-memory sliding-window limiter, `core/rate_limit.py`; login per IP 20/5 min + per email 10/15 min, signup 10/h, semantic search 60/min, copilot 30/min, visual search 10/min, intent events 120/min; 429 + `Retry-After`; `X-Forwarded-For` only with `TRUST_PROXY_HEADERS`), B3-2 (security headers, HSTS outside dev, docs/OpenAPI off outside dev), B3-3 (trimmed `/health/ready` outside dev), B3-4 (`purchase` events rejected) and explicit CORS (no credentials, listed methods/headers) implemented on `sec/ws-b3-api-security`.
+> **Status 2026-12-08:** B3-1 (in-memory sliding-window limiter, `core/rate_limit.py`; login per IP 20/5 min + per email 10/15 min, signup 10/h, semantic search 60/min, copilot 30/min, visual search 10/min, intent events 120/min; 429 + `Retry-After`; `X-Forwarded-For` only with `TRUST_PROXY_HEADERS`), B3-2 (security headers, HSTS outside dev, docs/OpenAPI off outside dev), B3-3 (trimmed `/health/ready` outside dev), B3-4 (`purchase` events rejected) and explicit CORS (no credentials, listed methods/headers) merged in PR #53 (`95024cb`). **WS-B3 complete.**
 
 **B3-1 · Rate limiting** — P1 🔒(new 429 responses)
 - **Problem:** S-01, S-06. **Solution:** in-memory sliding-window limiter behind a small interface (Redis-ready, no new infrastructure now): strict on `/auth/login` and `/auth/signup` (per IP + per email), moderate on `/semantic-search`, `/copilot/chat`, `/visual-search`, `/intent/event`.
@@ -313,6 +313,8 @@ but not finished); new workstreams start at WS-G.
 ---
 
 ### WS-H — Search & intent correctness (P2)
+
+> **Status 2026-12-09:** H-1 (whole-word intent matching), H-2 (recommendation branch retrieves, reranks with session, honours `top_k`), H-3 (copilot uses `active_reranker()`), H-4 (**v2 + S3/S4/S5 are now the defaults**, decided on the §7 eval evidence: NDCG@10 0.62 → 0.87, OOC 24/24; v1 selectable via `SEARCH_RERANK_VERSION=v1`; v1 code kept for rollback, retirement left to WS-I), H-5 (1 h exchange-rate cache, last-good fallback ≤ 24 h marked `stale`), H-6 (stylist: top 20 by score + 10 cheapest per category) implemented on `feat/ws-h-search-quality`.
 
 **H-1 · Word-boundary matching in `IntentDetector`** — P2
 - **Problem:** F-05. Use `\b…\b` token matching; add the verified mis-classifications as regression tests. Re-run `eval/run_eval.py` to prove no regression.
