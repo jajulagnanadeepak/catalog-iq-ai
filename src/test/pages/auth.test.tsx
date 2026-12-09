@@ -121,6 +121,7 @@ describe("profile", () => {
         full_name: "Ada",
         preferred_size: "M",
         style_keywords: "",
+        phone: "",
       }),
     );
     expect(await screen.findByText("Profile updated successfully")).toBeInTheDocument();

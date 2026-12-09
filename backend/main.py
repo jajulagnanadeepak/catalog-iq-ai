@@ -42,6 +42,7 @@ from api.v1 import (
     budget_optimizer,
     commerce,
     newsletter,
+    account,
 )
 from routes import (
     semantic_search,
@@ -117,6 +118,7 @@ def create_app() -> FastAPI:
     app.include_router(commerce.router, prefix=PREFIX)
     app.include_router(commerce.admin_router, prefix=PREFIX)
     app.include_router(newsletter.router, prefix=PREFIX)
+    app.include_router(account.router, prefix=PREFIX)
 
     # Semantic Search Router
     app.include_router(semantic_search.router, prefix=PREFIX)

@@ -65,10 +65,16 @@ class UserProfile(BaseModel):
     style_keywords: Optional[str] = None
     is_active: bool = True
     role: str = "customer"
+    phone: Optional[str] = None
+
+
+PHONE_PATTERN = r"^\+?[0-9][0-9 \-]{6,18}[0-9]$"
 
 
 class UpdateProfileRequest(BaseModel):
     full_name: Optional[str] = Field(default=None, max_length=100)
+    # Empty string clears the phone number.
+    phone: Optional[str] = Field(default=None, max_length=20, pattern=r"^$|" + PHONE_PATTERN)
     preferred_size: Optional[str] = Field(default=None, max_length=50)
     style_keywords: Optional[str] = Field(default=None, max_length=200)
 

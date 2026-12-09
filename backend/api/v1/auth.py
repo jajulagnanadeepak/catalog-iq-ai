@@ -129,6 +129,7 @@ async def get_me(
         style_keywords=user.get("style_keywords"),
         is_active=user.get("is_active", True),
         role=user.get("role") if user.get("role") in ("customer", "admin") else "customer",
+        phone=user.get("phone"),
     )
 
 
@@ -165,6 +166,8 @@ async def update_profile(
         update_fields["preferred_size"] = body.preferred_size.strip()
     if body.style_keywords is not None:
         update_fields["style_keywords"] = body.style_keywords.strip()
+    if body.phone is not None:
+        update_fields["phone"] = body.phone.strip() or None
 
     if update_fields:
         await db["users"].update_one(query, {"$set": update_fields})
@@ -178,6 +181,7 @@ async def update_profile(
         style_keywords=user.get("style_keywords"),
         is_active=user.get("is_active", True),
         role=user.get("role") if user.get("role") in ("customer", "admin") else "customer",
+        phone=user.get("phone"),
     )
 
 

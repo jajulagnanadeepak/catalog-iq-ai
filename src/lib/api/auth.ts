@@ -8,6 +8,7 @@ export interface UserProfile {
   style_keywords?: string | null;
   is_active?: boolean;
   role?: "customer" | "admin";
+  phone?: string | null;
 }
 
 export interface LoginPayload {
@@ -25,6 +26,8 @@ export interface UpdateProfilePayload {
   full_name?: string;
   preferred_size?: string;
   style_keywords?: string;
+  /** Empty string clears it. */
+  phone?: string;
 }
 
 const TOKEN_KEY = "catalogiq.token";
