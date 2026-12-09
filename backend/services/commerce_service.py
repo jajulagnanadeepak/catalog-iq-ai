@@ -38,16 +38,42 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _key(line: dict) -> tuple:
+    return (line["product_id"], line.get("size") or None, line.get("color") or None)
+
+
 def _normalise_lines(lines: list[dict]) -> list[dict]:
-    merged: dict[str, int] = {}
+    """Merge duplicate lines (same product, size and colour) and bound them."""
+    merged: dict[tuple, int] = {}
     for line in lines:
-        merged[line["product_id"]] = merged.get(line["product_id"], 0) + int(line["quantity"])
+        merged[_key(line)] = merged.get(_key(line), 0) + int(line["quantity"])
     if len(merged) > MAX_LINES:
         raise CommerceError(422, f"At most {MAX_LINES} different products per cart.")
-    for pid, qty in merged.items():
-        if qty > MAX_QUANTITY:
-            raise CommerceError(422, f"At most {MAX_QUANTITY} of one product.")
-    return [{"product_id": pid, "quantity": qty} for pid, qty in merged.items() if qty > 0]
+    per_product: dict[str, int] = {}
+    for (pid, _, _), qty in merged.items():
+        per_product[pid] = per_product.get(pid, 0) + qty
+    if any(qty > MAX_QUANTITY for qty in per_product.values()):
+        raise CommerceError(422, f"At most {MAX_QUANTITY} of one product.")
+    out = []
+    for (pid, size, color), qty in merged.items():
+        if qty > 0:
+            line = {"product_id": pid, "quantity": qty}
+            if size:
+                line["size"] = size
+            if color:
+                line["color"] = color
+            out.append(line)
+    return out
+
+
+def _check_variant(item: CatalogItem, line: dict) -> None:
+    """A size/colour must be one the product offers; required when there is a choice."""
+    for field, options, label in (("size", item.sizes, "size"), ("color", item.colors, "colour")):
+        value = line.get(field)
+        if value is not None and value not in options:
+            raise CommerceError(422, f"{item.name} is not available in {label} {value}.")
+        if value is None and len(options) > 1:
+            raise CommerceError(422, f"Choose a {label} for {item.name}.")
 
 
 class CommerceService:
@@ -66,6 +92,7 @@ class CommerceService:
                 raise CommerceError(422, f"Product {line['product_id']} is not available for purchase.")
             if item.in_stock is False:
                 raise CommerceError(409, f"{item.name} is out of stock.")
+            _check_variant(item, line)
         return items
 
     # ---- cart -------------------------------------------------------------
@@ -142,14 +169,17 @@ class CommerceService:
             raise CommerceError(422, "The cart is empty.")
         items = await self._sellable(lines)
 
-        reserved: list[tuple[str, int]] = []
+        # Stock is tracked per product, so reserve the summed quantity.
+        wanted: dict[str, int] = {}
         for line in lines:
-            if not await self._reserve(line["product_id"], line["quantity"]):
-                for pid, qty in reserved:
-                    await self._release(pid, qty)
-                name = items[line["product_id"]].name
-                raise CommerceError(409, f"Not enough stock for {name}.")
-            reserved.append((line["product_id"], line["quantity"]))
+            wanted[line["product_id"]] = wanted.get(line["product_id"], 0) + line["quantity"]
+        reserved: list[tuple[str, int]] = []
+        for pid, qty in wanted.items():
+            if not await self._reserve(pid, qty):
+                for rpid, rqty in reserved:
+                    await self._release(rpid, rqty)
+                raise CommerceError(409, f"Not enough stock for {items[pid].name}.")
+            reserved.append((pid, qty))
 
         order_lines = []
         for line in lines:
@@ -162,6 +192,10 @@ class CommerceService:
                 "quantity": line["quantity"],
                 "line_total": round((item.price or 0) * line["quantity"], 2),
                 "category": item.category,
+                "size": line.get("size"),
+                "color": line.get("color"),
+                "sku": item.sku,
+                "image": item.image,
             })
         order = {
             "_id": ObjectId(),

@@ -4,6 +4,8 @@ import { apiClient } from "./client";
 export interface CartLine {
   product_id: string;
   quantity: number;
+  size?: string;
+  color?: string;
 }
 
 export interface OrderLine {
@@ -13,6 +15,10 @@ export interface OrderLine {
   currency: string;
   quantity: number;
   line_total: number;
+  size?: string | null;
+  color?: string | null;
+  sku?: string | null;
+  image?: string | null;
 }
 
 export interface Order {
@@ -36,7 +42,12 @@ export interface InventoryRow {
 
 export async function getServerCart(): Promise<CartLine[]> {
   const { data } = await apiClient.get<{ items: CartLine[] }>("/cart");
-  return (data.items ?? []).map(({ product_id, quantity }) => ({ product_id, quantity }));
+  return (data.items ?? []).map(({ product_id, quantity, size, color }) => ({
+    product_id,
+    quantity,
+    ...(size ? { size } : {}),
+    ...(color ? { color } : {}),
+  }));
 }
 
 export async function putServerCart(items: CartLine[]): Promise<void> {

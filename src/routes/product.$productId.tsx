@@ -1,15 +1,21 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Heart, Info, MessageCircle, PackageSearch, ShoppingBag, Star } from "lucide-react";
+import { Heart, MessageCircle, PackageSearch, ShoppingBag, Star, Zap } from "lucide-react";
 import { toast } from "sonner";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 
 import { QuantityStepper } from "@/components/cart/cart-line";
 import { Price } from "@/components/catalog/price";
 import { hasRealPrice } from "@/lib/format";
-import { ProductCard, ProductGrid, ProductImage } from "@/components/catalog/product-card";
+import { ProductCard, ProductGrid } from "@/components/catalog/product-card";
+import {
+  OptionPicker,
+  ProductGallery,
+  SizeChartDialog,
+} from "@/components/catalog/product-detail-parts";
+import { recordProductView, useRecentlyViewed } from "@/lib/recent";
 import { ProductDetailSkeleton, ProductGridSkeleton } from "@/components/catalog/skeletons";
-import { EmptyState, ErrorState, Notice, SectionHeader } from "@/components/common/states";
+import { EmptyState, ErrorState, SectionHeader } from "@/components/common/states";
 import { AppShell } from "@/components/layout/app-shell";
 import {
   Accordion,
@@ -37,6 +43,10 @@ export const Route = createFileRoute("/product/$productId")({
 function ProductPage() {
   const { productId } = Route.useParams();
   const [quantity, setQuantity] = useState(1);
+  const [size, setSize] = useState<string | undefined>();
+  const [color, setColor] = useState<string | undefined>();
+  const [variantError, setVariantError] = useState(false);
+  const navigate = useNavigate();
 
   const product = useQuery({
     queryKey: ["product", productId],
@@ -78,25 +88,56 @@ function ProductPage() {
     void trackShoppingEvent("view", { id: currentId, category: currentCategory });
   }, [currentId, currentCategory]);
 
-  useEffect(() => setQuantity(1), [productId]);
+  useEffect(() => {
+    setQuantity(1);
+    setVariantError(false);
+    setSize(undefined);
+    setColor(undefined);
+  }, [productId]);
+
+  // Single-option products need no choice.
+  useEffect(() => {
+    if (!p) return;
+    if (p.sizes.length === 1) setSize(p.sizes[0]);
+    if (p.colors.length === 1) setColor(p.colors[0]);
+    recordProductView(p);
+  }, [p]);
+
+  const recentlyViewed = useRecentlyViewed(p?.id);
 
   const { addItem: addToCart } = useCart();
   const { isWishlisted: checkWishlisted, toggle: toggleWishlist } = useWishlist();
   const isWishlisted = p ? checkWishlisted(p.id) : false;
 
-  const handleAddToCart = () => {
-    if (!p) return;
+  const needsSize = (p?.sizes.length ?? 0) > 1;
+  const needsColor = (p?.colors.length ?? 0) > 1;
+
+  /** Adds the chosen variant; returns false (and shows why) when it can't. */
+  const addChosen = (): boolean => {
+    if (!p) return false;
     if (!p.inStock) {
       toast.error("This product is currently out of stock.");
-      return;
+      return false;
     }
     if (!hasPrice) {
       toast.error("Price is unavailable for this product.");
-      return;
+      return false;
     }
-    addToCart(p, quantity);
+    if ((needsSize && !size) || (needsColor && !color)) {
+      setVariantError(true);
+      return false;
+    }
+    addToCart(p, quantity, { size, color });
     void trackShoppingEvent("cart", { id: p.id, category: p.category });
-    toast.success(`${p.name} added to cart`);
+    return true;
+  };
+
+  const handleAddToCart = () => {
+    if (addChosen() && p) toast.success(`${p.name} added to cart`);
+  };
+
+  const handleBuyNow = () => {
+    if (addChosen()) void navigate({ to: "/checkout" });
   };
 
   const handleSaveToWishlist = () => {
@@ -181,16 +222,27 @@ function ProductPage() {
         <ProductDetailSkeleton />
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-10 lg:grid-cols-[1.15fr_1fr] lg:gap-16">
-            <div className="overflow-hidden rounded-md bg-secondary lg:sticky lg:top-32 lg:h-fit">
-              <div className="aspect-[4/5] w-full">
-                <ProductImage product={p} sizes="(min-width: 1024px) 55vw, 100vw" />
-              </div>
-            </div>
+          <div className="grid grid-cols-1 gap-10 lg:grid-cols-[1.15fr_1fr] lg:gap-14">
+            <ProductGallery product={p} />
 
-            <div className="lg:py-4">
-              <p className="eyebrow">{p.brand || p.category}</p>
-              <h2 className="mt-3 text-3xl leading-tight sm:text-4xl">{p.name}</h2>
+            <div className="lg:py-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {p.brand && (
+                  <Link
+                    to="/shop"
+                    search={{ brand: p.brand }}
+                    className="text-sm font-semibold text-primary hover:underline underline-offset-4"
+                  >
+                    {p.brand}
+                  </Link>
+                )}
+                {p.demo && (
+                  <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                    Demo catalogue item
+                  </span>
+                )}
+              </div>
+              <h2 className="mt-2 text-3xl leading-tight sm:text-4xl">{p.name}</h2>
 
               {isReference ? (
                 <div className="mt-4 space-y-3">
@@ -201,25 +253,33 @@ function ProductPage() {
                     Not sold here: this article has no price, stock or rating data.
                   </p>
                 </div>
+              ) : p.rating > 0 ? (
+                <p className="mt-3 flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
+                  <Star className="size-4 fill-amber-400 text-amber-400" aria-hidden="true" />
+                  <span className="font-semibold text-foreground">{p.rating.toFixed(1)}</span>
+                  {p.reviews > 0 && <span>· {p.reviews.toLocaleString("en-US")} ratings</span>}
+                  <span className="text-xs">
+                    (seeded demo rating, not verified customer reviews)
+                  </span>
+                </p>
               ) : (
-                p.rating > 0 && (
-                  <p className="mt-3 flex items-center gap-1.5 text-sm text-muted-foreground">
-                    <Star className="size-4 fill-foreground text-foreground" aria-hidden="true" />
-                    <span className="text-foreground">{p.rating.toFixed(1)}</span>
-                    {p.reviews > 0 && <span>· {p.reviews.toLocaleString("en-US")} reviews</span>}
-                  </p>
-                )
+                <p className="mt-3 text-sm text-muted-foreground">No ratings yet.</p>
               )}
 
-              <div className="mt-6">
+              <div className="mt-5 flex flex-wrap items-baseline gap-3">
                 <Price product={p} size="lg" />
+                {p.originalPrice != null && p.originalPrice > p.price && (
+                  <span className="rounded-md bg-destructive/10 px-2 py-0.5 text-xs font-semibold text-destructive">
+                    Save {Math.round((1 - p.price / p.originalPrice) * 100)}%
+                  </span>
+                )}
               </div>
 
               {!isReference && (
                 <p
                   className={cn(
-                    "mt-3 flex items-center gap-2 text-sm",
-                    p.inStock ? "text-success" : "text-muted-foreground",
+                    "mt-3 flex items-center gap-2 text-sm font-medium",
+                    p.inStock ? "text-success" : "text-destructive",
                   )}
                 >
                   <span className="size-2 rounded-full bg-current" aria-hidden="true" />
@@ -228,47 +288,38 @@ function ProductPage() {
               )}
 
               {p.description && (
-                <p className="mt-6 max-w-prose leading-relaxed text-muted-foreground">
+                <p className="mt-5 max-w-prose leading-relaxed text-muted-foreground">
                   {p.description}
                 </p>
               )}
 
-              {(p.colors.length > 0 || p.sizes.length > 0) && (
-                <div className="mt-8 space-y-5">
+              {!isReference && (p.colors.length > 0 || p.sizes.length > 0) && (
+                <div className="mt-7 space-y-5">
                   {p.colors.length > 0 && (
-                    <div>
-                      <p className="text-sm font-medium">Colours</p>
-                      <ul className="mt-2 flex flex-wrap gap-2">
-                        {p.colors.map((c) => (
-                          <li
-                            key={c}
-                            className="rounded-full border border-border px-3 py-1 text-xs"
-                          >
-                            {c}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
+                    <OptionPicker
+                      label="Colour"
+                      options={p.colors}
+                      value={color}
+                      onChange={setColor}
+                      error={variantError && needsColor ? "Choose a colour." : null}
+                    />
                   )}
                   {p.sizes.length > 0 && (
                     <div>
-                      <p className="text-sm font-medium">Sizes made</p>
-                      <ul className="mt-2 flex flex-wrap gap-2">
-                        {p.sizes.map((s) => (
-                          <li
-                            key={s}
-                            className="grid h-9 min-w-11 place-items-center rounded-md border border-border px-3 text-xs"
-                          >
-                            {s}
-                          </li>
-                        ))}
-                      </ul>
+                      <OptionPicker
+                        label="Size"
+                        options={p.sizes}
+                        value={size}
+                        onChange={setSize}
+                        square
+                        error={variantError && needsSize ? "Choose a size." : null}
+                      />
+                      {p.sizes.length > 1 && (
+                        <div className="mt-2">
+                          <SizeChartDialog category={p.category} />
+                        </div>
+                      )}
                     </div>
-                  )}
-                  {!isReference && (
-                    <p className="text-xs text-muted-foreground">
-                      The demo checkout doesn&apos;t record a size or colour per order line.
-                    </p>
                   )}
                 </div>
               )}
@@ -284,12 +335,22 @@ function ProductPage() {
                 )}
                 <Button
                   size="lg"
-                  className="min-w-48 flex-1"
+                  variant="outline"
+                  className="min-w-40 flex-1 border-primary text-primary hover:bg-accent hover:text-primary"
                   disabled={!canBuy}
                   onClick={handleAddToCart}
                 >
                   <ShoppingBag className="size-4" />
                   Add to cart
+                </Button>
+                <Button
+                  size="lg"
+                  className="min-w-40 flex-1"
+                  disabled={!canBuy}
+                  onClick={handleBuyNow}
+                >
+                  <Zap className="size-4" />
+                  Buy now
                 </Button>
                 <Button
                   size="icon-lg"
@@ -298,7 +359,9 @@ function ProductPage() {
                   aria-pressed={isWishlisted}
                   aria-label={isWishlisted ? "Remove from wishlist" : "Save to wishlist"}
                 >
-                  <Heart className={cn("size-4", isWishlisted && "fill-brand text-brand")} />
+                  <Heart
+                    className={cn("size-4", isWishlisted && "fill-destructive text-destructive")}
+                  />
                 </Button>
               </div>
 
@@ -308,9 +371,9 @@ function ProductPage() {
                 className="mt-10 border-t border-border"
               >
                 <AccordionItem value="details">
-                  <AccordionTrigger>Details</AccordionTrigger>
+                  <AccordionTrigger>Product details</AccordionTrigger>
                   <AccordionContent>
-                    <dl className="grid grid-cols-[120px_1fr] gap-y-2 text-sm">
+                    <dl className="grid grid-cols-[130px_1fr] gap-y-2 text-sm">
                       {p.brand && (
                         <>
                           <dt className="text-muted-foreground">Brand</dt>
@@ -318,25 +381,42 @@ function ProductPage() {
                         </>
                       )}
                       <dt className="text-muted-foreground">Category</dt>
-                      <dd>{p.category}</dd>
-                      {p.tags.length > 0 && (
+                      <dd>{p.productType ? `${p.category} · ${p.productType}` : p.category}</dd>
+                      {Object.entries(p.specs ?? {}).map(([k, v]) => (
+                        <Fragment key={k}>
+                          <dt className="text-muted-foreground">{k}</dt>
+                          <dd>{v}</dd>
+                        </Fragment>
+                      ))}
+                      {p.sku && (
                         <>
-                          <dt className="text-muted-foreground">Notes</dt>
-                          <dd className="capitalize">{p.tags.join(", ")}</dd>
+                          <dt className="text-muted-foreground">SKU</dt>
+                          <dd className="font-mono text-xs">{p.sku}</dd>
                         </>
                       )}
-                      <dt className="text-muted-foreground">Product ID</dt>
-                      <dd className="font-mono text-xs">{p.id}</dd>
+                      {p.tags.length > 0 && (
+                        <>
+                          <dt className="text-muted-foreground">Good for</dt>
+                          <dd className="capitalize">{p.tags.slice(0, 6).join(", ")}</dd>
+                        </>
+                      )}
                     </dl>
                   </AccordionContent>
                 </AccordionItem>
                 <AccordionItem value="delivery">
-                  <AccordionTrigger>Delivery &amp; payment</AccordionTrigger>
+                  <AccordionTrigger>Shipping &amp; returns</AccordionTrigger>
                   <AccordionContent>
-                    <Notice icon={Info}>
-                      This is a demo store. Orders are recorded in your account, but no payment is
-                      taken and nothing ships.
-                    </Notice>
+                    <ul className="list-disc space-y-1.5 pl-5 text-sm text-muted-foreground">
+                      <li>Shipping cost and tax are calculated at checkout.</li>
+                      <li>
+                        Eligible orders can be cancelled from your order page before they ship, and
+                        returns can be requested after delivery.
+                      </li>
+                      <li>
+                        This is a demo store: no carrier is connected, so live tracking and delivery
+                        dates are not available.
+                      </li>
+                    </ul>
                   </AccordionContent>
                 </AccordionItem>
               </Accordion>
@@ -353,7 +433,7 @@ function ProductPage() {
 
           <section className="mt-24">
             <SectionHeader
-              title="More from the catalog"
+              title="You may also like"
               eyebrow={!isReference ? p.category : undefined}
               action={
                 <Button asChild variant="ghost" size="sm">
@@ -379,6 +459,17 @@ function ProductPage() {
               </ProductGrid>
             )}
           </section>
+
+          {recentlyViewed.length > 0 && (
+            <section className="mt-20">
+              <SectionHeader title="Recently viewed" eyebrow="Your history on this device" />
+              <ProductGrid>
+                {recentlyViewed.slice(0, 4).map((item) => (
+                  <ProductCard key={item.id} product={item} />
+                ))}
+              </ProductGrid>
+            </section>
+          )}
 
           {recItems.length > 0 && (
             <section className="mt-20">

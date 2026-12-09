@@ -5,6 +5,50 @@ export interface CartItem {
   product: Product;
   quantity: number;
   addedAt: number;
+  /** Chosen variant; the server validates it against the product's options. */
+  size?: string;
+  color?: string;
+}
+
+export interface Variant {
+  size?: string | undefined;
+  color?: string | undefined;
+}
+
+/** Identifies one cart line: the same product in two sizes is two lines. */
+export function lineKey(item: { product: { id: string } } & Variant): string {
+  return [item.product.id, item.size ?? "", item.color ?? ""].join("|");
+}
+
+/** The line as the API expects it (ids, quantity and variant only; never prices). */
+export function toCartLine(item: CartItem): {
+  product_id: string;
+  quantity: number;
+  size?: string;
+  color?: string;
+} {
+  return {
+    product_id: item.product.id,
+    quantity: item.quantity,
+    ...(item.size ? { size: item.size } : {}),
+    ...(item.color ? { color: item.color } : {}),
+  };
+}
+
+/**
+ * The variant to use when the shopper had no choice to make: a product with a
+ * single size or colour uses it; otherwise undefined (the UI must ask).
+ */
+export function defaultVariant(product: Product): Variant {
+  return {
+    ...((product.sizes ?? []).length === 1 ? { size: product.sizes[0] } : {}),
+    ...((product.colors ?? []).length === 1 ? { color: product.colors[0] } : {}),
+  };
+}
+
+/** True when the product needs a size or colour choice before carting. */
+export function needsVariantChoice(product: Product): boolean {
+  return (product.sizes ?? []).length > 1 || (product.colors ?? []).length > 1;
 }
 
 export interface WishlistItem {
@@ -43,44 +87,47 @@ export const cartStore = {
     return safeGetStorage<CartItem[]>(CART_STORAGE_KEY, []);
   },
 
-  addItem(product: Product, quantity = 1): CartItem[] {
+  addItem(product: Product, quantity = 1, variant: Variant = defaultVariant(product)): CartItem[] {
     const current = this.getItems();
-    const existingIndex = current.findIndex((item) => item.product.id === product.id);
+    const key = lineKey({ product, ...variant });
+    const existingIndex = current.findIndex((item) => lineKey(item) === key);
 
     let updated: CartItem[];
     if (existingIndex >= 0) {
-      updated = [...current];
-      const existing = updated[existingIndex];
-      if (existing) {
-        existing.quantity += quantity;
-      }
-    } else {
-      updated = [{ product, quantity, addedAt: Date.now() }, ...current];
-    }
-
-    safeSetStorage(CART_STORAGE_KEY, updated);
-    return updated;
-  },
-
-  updateQuantity(productId: string, quantity: number): CartItem[] {
-    const current = this.getItems();
-    let updated: CartItem[];
-    if (quantity <= 0) {
-      updated = current.filter((item) => item.product.id !== productId);
-    } else {
-      updated = current.map((item) =>
-        item.product.id === productId ? { ...item, quantity } : item,
+      updated = current.map((item, i) =>
+        i === existingIndex ? { ...item, quantity: item.quantity + quantity } : item,
       );
+    } else {
+      updated = [
+        {
+          product,
+          quantity,
+          addedAt: Date.now(),
+          ...(variant.size ? { size: variant.size } : {}),
+          ...(variant.color ? { color: variant.color } : {}),
+        },
+        ...current,
+      ];
     }
+
     safeSetStorage(CART_STORAGE_KEY, updated);
     return updated;
   },
 
-  removeItem(productId: string): CartItem[] {
+  /** `key` is a lineKey(); a bare product id also matches its variant-less line. */
+  updateQuantity(key: string, quantity: number): CartItem[] {
     const current = this.getItems();
-    const updated = current.filter((item) => item.product.id !== productId);
+    const match = (item: CartItem) => lineKey(item) === key || lineKey(item) === `${key}||`;
+    const updated =
+      quantity <= 0
+        ? current.filter((item) => !match(item))
+        : current.map((item) => (match(item) ? { ...item, quantity } : item));
     safeSetStorage(CART_STORAGE_KEY, updated);
     return updated;
+  },
+
+  removeItem(key: string): CartItem[] {
+    return this.updateQuantity(key, 0);
   },
 
   clear(): void {
@@ -156,10 +203,10 @@ export function useCart() {
     items,
     total,
     count,
-    addItem: (product: Product, quantity = 1) => cartStore.addItem(product, quantity),
-    updateQuantity: (productId: string, quantity: number) =>
-      cartStore.updateQuantity(productId, quantity),
-    removeItem: (productId: string) => cartStore.removeItem(productId),
+    addItem: (product: Product, quantity = 1, variant?: Variant) =>
+      cartStore.addItem(product, quantity, variant),
+    updateQuantity: (key: string, quantity: number) => cartStore.updateQuantity(key, quantity),
+    removeItem: (key: string) => cartStore.removeItem(key),
     clear: () => cartStore.clear(),
   };
 }

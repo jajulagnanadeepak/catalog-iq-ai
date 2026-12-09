@@ -16,6 +16,46 @@ export interface Product {
   inStock: boolean;
   /** false for reference-catalogue articles (no price/stock data; WS-C). */
   purchasable?: boolean;
+  /** Gallery images; always includes `image` first when present. */
+  images?: string[];
+  gender?: "men" | "women" | "unisex";
+  productType?: string;
+  sku?: string;
+  specs?: Record<string, string>;
+  /** Seeded demo-store product (not a real merchant's inventory). */
+  demo?: boolean;
+}
+
+export type ProductSort =
+  "relevance" | "price-asc" | "price-desc" | "rating" | "newest" | "popular" | "discount";
+
+export interface FacetValue {
+  value: string;
+  count: number;
+}
+
+export interface ProductFacets {
+  brands: FacetValue[];
+  categories: FacetValue[];
+  sizes: FacetValue[];
+  colors: FacetValue[];
+  genders: FacetValue[];
+  priceRange: { min: number; max: number } | null;
+  total: number;
+}
+
+export interface SearchSuggestions {
+  products: {
+    id: string;
+    name: string;
+    brand?: string;
+    category?: string;
+    image?: string;
+    price?: number;
+    currency?: string;
+  }[];
+  brands: string[];
+  categories: string[];
 }
 
 export interface Paginated<T> {
@@ -32,7 +72,16 @@ export interface ProductQuery {
   minPrice?: number;
   maxPrice?: number;
   minRating?: number;
-  sort?: "relevance" | "price-asc" | "price-desc" | "rating";
+  sort?: ProductSort;
+  q?: string;
+  gender?: "men" | "women" | "unisex";
+  /** Comma-separated brand names. */
+  brand?: string;
+  size?: string;
+  color?: string;
+  inStock?: boolean;
+  onSale?: boolean;
+  department?: "clothing";
 }
 
 export interface SearchPayload extends ProductQuery {

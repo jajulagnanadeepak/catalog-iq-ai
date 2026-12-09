@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   Heart,
@@ -9,6 +9,7 @@ import {
   Package,
   Search,
   ShieldCheck,
+  Sparkles,
   User,
   UserRound,
 } from "lucide-react";
@@ -16,7 +17,8 @@ import { toast } from "sonner";
 
 import { CartSheet } from "@/components/cart/cart-sheet";
 import { Logo, ThemeToggle } from "@/components/layout/brand";
-import { AI_TOOLS, SHOP_CATEGORIES } from "@/components/layout/nav-config";
+import { AI_TOOLS, MAIN_NAV } from "@/components/layout/nav-config";
+import { SearchAutocomplete } from "@/components/catalog/search-autocomplete";
 import { useAuth, getUserInitials } from "@/components/auth-context";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -36,34 +38,12 @@ const navLink =
   "relative py-1 text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:text-foreground focus-visible:underline underline-offset-8 data-[status=active]:text-foreground";
 
 function HeaderSearch({ className, onDone }: { className?: string; onDone?: () => void }) {
-  const navigate = useNavigate();
-  const [value, setValue] = useState("");
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    const q = value.trim();
-    if (!q) return;
-    void navigate({ to: "/search", search: { q } });
-    setValue("");
-    onDone?.();
-  }
   return (
-    <form role="search" onSubmit={submit} className={cn("relative", className)}>
-      <label htmlFor={onDone ? "mobile-site-search" : "site-search"} className="sr-only">
-        Search the catalogue
-      </label>
-      <Search
-        className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-        aria-hidden="true"
-      />
-      <input
-        id={onDone ? "mobile-site-search" : "site-search"}
-        type="search"
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        placeholder="Search coats, linen shirts, white sneakers…"
-        className="h-10 w-full rounded-md border border-input bg-background pl-9 pr-3 text-sm placeholder:text-muted-foreground/80 focus-visible:border-foreground/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
-      />
-    </form>
+    <SearchAutocomplete
+      className={className}
+      inputId={onDone ? "mobile-site-search" : "site-search"}
+      {...(onDone ? { onDone } : {})}
+    />
   );
 }
 
@@ -194,17 +174,23 @@ function MobileMenu() {
         <nav aria-label="Mobile" className="flex-1 space-y-6 p-3">
           <div>
             <p className="eyebrow px-3 pb-2 pt-2">Shop</p>
-            <Link to="/shop" onClick={close} className={item}>
-              Shop all
-            </Link>
-            {SHOP_CATEGORIES.map((c) => (
-              <Link key={c} to="/shop" search={{ category: c }} onClick={close} className={item}>
-                {c}
+            {MAIN_NAV.filter((n) => n.to === "/shop").map((n) => (
+              <Link
+                key={n.label}
+                to="/shop"
+                search={n.search ?? {}}
+                onClick={close}
+                className={item}
+              >
+                {n.label}
               </Link>
             ))}
           </div>
           <div>
-            <p className="eyebrow px-3 pb-2">AI studio</p>
+            <p className="eyebrow px-3 pb-2">AI Studio</p>
+            <Link to="/ai" onClick={close} className={item}>
+              <Sparkles className="size-4 text-primary" aria-hidden="true" /> All AI tools
+            </Link>
             {AI_TOOLS.map(({ to, label, icon: Icon }) => (
               <Link key={to} to={to} onClick={close} className={item}>
                 <Icon className="size-4 text-muted-foreground" aria-hidden="true" />
@@ -270,10 +256,10 @@ export function SiteHeader() {
     <>
       <AnnouncementBar />
       <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur-md supports-[backdrop-filter]:bg-background/80">
-        <div className="container-page flex h-16 items-center gap-3 lg:gap-8">
+        <div className="container-page flex h-[72px] items-center gap-3 lg:gap-8">
           <MobileMenu />
           <Logo />
-          <HeaderSearch className="ml-auto hidden w-full max-w-md md:block lg:ml-6" />
+          <HeaderSearch className="ml-auto hidden w-full max-w-xl md:block lg:ml-6" />
           <div className="ml-auto flex items-center gap-0.5 md:ml-0">
             <Button asChild variant="ghost" size="icon" className="md:hidden">
               <Link to="/search" aria-label="Search">
@@ -286,22 +272,33 @@ export function SiteHeader() {
             <AccountMenu />
           </div>
         </div>
-        <nav aria-label="Main" className="hidden border-t border-border/70 lg:block">
+        <nav aria-label="Main" className="hidden border-t border-border/70 bg-card lg:block">
           <div className="container-page flex h-11 items-center gap-6">
-            <Link to="/shop" className={navLink} activeOptions={{ includeSearch: false }}>
-              Shop all
-            </Link>
-            {SHOP_CATEGORIES.map((c) => (
-              <Link key={c} to="/shop" search={{ category: c }} className={navLink}>
-                {c}
-              </Link>
-            ))}
-            <span className="h-4 w-px bg-border" aria-hidden="true" />
-            {AI_TOOLS.map(({ to, short }) => (
-              <Link key={to} to={to} className={navLink}>
-                {short}
-              </Link>
-            ))}
+            {MAIN_NAV.map((n) =>
+              n.to === "/ai" ? (
+                <Link
+                  key={n.label}
+                  to="/ai"
+                  className={cn(navLink, "inline-flex items-center gap-1.5")}
+                >
+                  <Sparkles className="size-3.5 text-primary" aria-hidden="true" />
+                  {n.label}
+                </Link>
+              ) : (
+                <Link
+                  key={n.label}
+                  to="/shop"
+                  search={n.search ?? {}}
+                  activeOptions={{ includeSearch: true, exact: true }}
+                  className={cn(
+                    navLink,
+                    n.label === "Deals" && "font-semibold text-destructive hover:text-destructive",
+                  )}
+                >
+                  {n.label}
+                </Link>
+              ),
+            )}
           </div>
         </nav>
       </header>

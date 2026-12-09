@@ -7,6 +7,7 @@ import { EmptyState, Notice } from "@/components/common/states";
 import { AppShell } from "@/components/layout/app-shell";
 import { Button } from "@/components/ui/button";
 import { useCart } from "@/lib/store/cart-wishlist";
+import { lineKey, toCartLine } from "@/lib/store/cart-wishlist";
 
 export const Route = createFileRoute("/cart")({
   head: () => ({ meta: [{ title: "Shopping bag — CatalogIQ AI" }] }),
@@ -50,10 +51,10 @@ function CartPage() {
             <ul className="divide-y divide-border border-y border-border">
               {items.map((item) => (
                 <CartLine
-                  key={item.product.id}
+                  key={lineKey(item)}
                   item={item}
-                  onQuantity={(q) => updateQuantity(item.product.id, q)}
-                  onRemove={() => removeItem(item.product.id)}
+                  onQuantity={(q) => updateQuantity(lineKey(item), q)}
+                  onRemove={() => removeItem(lineKey(item))}
                 />
               ))}
             </ul>

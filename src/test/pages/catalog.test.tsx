@@ -123,7 +123,7 @@ describe("product details", () => {
       0,
     );
     expect(screen.getByText("A real catalogue description")).toBeInTheDocument();
-    expect(await screen.findByText("More from the catalog")).toBeInTheDocument();
+    expect(await screen.findByText("You may also like")).toBeInTheDocument();
   });
 
   it("shows not-found for an unknown product (no substitute product)", async () => {
@@ -187,13 +187,16 @@ describe("landing and navigation", () => {
     expect(screen.getAllByRole("link", { name: /create account/i }).length).toBeGreaterThan(0);
   });
 
-  it("navigates between feature pages from the sidebar", async () => {
+  it("reaches the AI tools through AI Studio in the main navigation", async () => {
     onApi("GET /recommend", { data: [] });
     onApi("GET /products", { data: [] });
     onApi("GET /seasonal", { data: { season: "Winter", items: [] } });
     const { router } = renderRoute("/dashboard");
-    const nav = (await screen.findAllByRole("navigation"))[0]!;
-    await userEvent.click(within(nav).getByRole("link", { name: /stylist/i }));
+    const nav = await screen.findByRole("navigation", { name: "Main" });
+    await userEvent.click(within(nav).getByRole("link", { name: /ai studio/i }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/ai"));
+    const main = await screen.findByRole("main");
+    await userEvent.click(within(main).getByRole("link", { name: /ai stylist/i }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/stylist"));
   });
 

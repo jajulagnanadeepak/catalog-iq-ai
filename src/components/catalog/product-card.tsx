@@ -8,7 +8,7 @@ import { hasRealPrice } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Product } from "@/lib/api/types";
 import { trackShoppingEvent } from "@/lib/api/tracking";
-import { useCart, useWishlist } from "@/lib/store/cart-wishlist";
+import { needsVariantChoice, useCart, useWishlist } from "@/lib/store/cart-wishlist";
 
 interface ProductCardProps {
   product: Product;
@@ -157,7 +157,19 @@ export function ProductCard({
           </button>
         </div>
 
-        {canBuy && (
+        {canBuy && needsVariantChoice(product) && (
+          <div className="absolute inset-x-2.5 bottom-2.5 z-10 translate-y-1 opacity-0 transition duration-300 group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:translate-y-0 group-focus-within:opacity-100 [@media(hover:none)]:translate-y-0 [@media(hover:none)]:opacity-100">
+            <Link
+              to="/product/$productId"
+              params={{ productId: product.id }}
+              aria-label={`Choose options for ${product.name}`}
+              className="flex h-10 w-full items-center justify-center gap-2 rounded-md bg-background/95 text-xs font-semibold uppercase tracking-wider text-foreground shadow-sm backdrop-blur transition hover:bg-primary hover:text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              Choose options
+            </Link>
+          </div>
+        )}
+        {canBuy && !needsVariantChoice(product) && (
           <div className="absolute inset-x-2.5 bottom-2.5 z-10 translate-y-1 opacity-0 transition duration-300 group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:translate-y-0 group-focus-within:opacity-100 [@media(hover:none)]:translate-y-0 [@media(hover:none)]:opacity-100">
             <button
               type="button"

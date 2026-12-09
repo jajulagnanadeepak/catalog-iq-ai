@@ -103,6 +103,11 @@ export function CartLine({
             >
               {product.name}
             </Link>
+            {(item.size || item.color) && (
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {[item.color, item.size && `Size ${item.size}`].filter(Boolean).join(" · ")}
+              </p>
+            )}
             <p className="mt-1 text-xs tabular-nums text-muted-foreground">
               {formatPrice(product.price, currency)} each
             </p>
