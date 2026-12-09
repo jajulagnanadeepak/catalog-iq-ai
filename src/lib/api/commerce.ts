@@ -55,6 +55,10 @@ export async function getOrders(): Promise<Order[]> {
   return (await apiClient.get<Order[]>("/orders")).data;
 }
 
+export async function getOrder(orderId: string): Promise<Order> {
+  return (await apiClient.get<Order>(`/orders/${encodeURIComponent(orderId)}`)).data;
+}
+
 export async function getAdminOrders(): Promise<Order[]> {
   return (await apiClient.get<Order[]>("/admin/orders")).data;
 }

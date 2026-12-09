@@ -1,145 +1,69 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { toast } from "sonner";
-import { AppShell } from "@/components/layout/app-shell";
-import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { PanelSkeleton } from "@/components/catalog/skeletons";
+import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
+import { LogIn, ShieldAlert } from "lucide-react";
+
+import { AdminFrame } from "@/components/admin/admin-shell";
 import { useAuth } from "@/components/auth-context";
-import {
-  formatMoney,
-  getAdminInventory,
-  getAdminOrders,
-  setAdminInventory,
-  type InventoryRow,
-} from "@/lib/api/commerce";
-import { getApiErrorMessage } from "@/lib/api/errors";
+import { EmptyState } from "@/components/common/states";
+import { StoreLayout } from "@/components/layout/app-shell";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export const Route = createFileRoute("/admin")({
   head: () => ({ meta: [{ title: "Admin — CatalogIQ AI" }] }),
-  component: AdminPage,
+  component: AdminLayout,
 });
 
-function AdminPage() {
-  const { user, isLoading } = useAuth();
-  const isAdmin = user?.role === "admin";
+/**
+ * Gate for every /admin page. This only hides the UI: the backend enforces the
+ * admin role on every /admin API call (require_admin), so nothing here grants access.
+ */
+function AdminLayout() {
+  const { user, isLoading, isAuthenticated } = useAuth();
 
-  return (
-    <AppShell title="Admin" description="Store inventory and all demo orders">
-      {isLoading ? (
-        <PanelSkeleton />
-      ) : !isAdmin ? (
-        <Card className="p-12 text-center">
-          <p className="font-medium">Admin access required</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Admin rights are granted by an operator from the command line.
-          </p>
-        </Card>
-      ) : (
-        <div className="grid gap-6 xl:grid-cols-2">
-          <InventoryPanel />
-          <OrdersPanel />
-        </div>
-      )}
-    </AppShell>
-  );
-}
-
-function InventoryPanel() {
-  const inventory = useQuery({ queryKey: ["admin", "inventory"], queryFn: getAdminInventory });
-  return (
-    <Card className="gap-4 p-5 shadow-card">
-      <h2 className="text-base font-semibold">Inventory</h2>
-      <p className="text-xs text-muted-foreground">
-        Blank = not tracked (unlimited while in stock). Checkout decrements tracked stock.
-      </p>
-      {inventory.isPending ? (
-        <PanelSkeleton />
-      ) : inventory.isError ? (
-        <p className="text-sm text-destructive">
-          {getApiErrorMessage(inventory.error, "Inventory could not be loaded.")}
-        </p>
-      ) : (
-        <ul className="divide-y divide-border/60">
-          {inventory.data.map((row) => (
-            <InventoryItem key={row.product_id} row={row} />
-          ))}
-        </ul>
-      )}
-    </Card>
-  );
-}
-
-function InventoryItem({ row }: { row: InventoryRow }) {
-  const queryClient = useQueryClient();
-  const [value, setValue] = useState(row.quantity === null ? "" : String(row.quantity));
-  const save = useMutation({
-    mutationFn: (quantity: number) => setAdminInventory(row.product_id, quantity),
-    onSuccess: () => {
-      toast.success(`Stock saved for ${row.name ?? row.product_id}`);
-      void queryClient.invalidateQueries({ queryKey: ["admin", "inventory"] });
-    },
-    onError: (err) => toast.error(getApiErrorMessage(err, "Could not save stock.")),
-  });
-  const quantity = Number(value);
-  const valid = value.trim() !== "" && Number.isInteger(quantity) && quantity >= 0;
-
-  return (
-    <li className="flex items-center justify-between gap-3 py-2 text-sm">
-      <span className="min-w-0 truncate">
-        {row.name ?? row.product_id}
-        {!row.in_stock && (
-          <span className="ml-2 text-xs text-muted-foreground">(out of stock)</span>
-        )}
-      </span>
-      <div className="flex items-center gap-2">
-        <Input
-          aria-label={`Stock for ${row.name ?? row.product_id}`}
-          className="h-8 w-20"
-          inputMode="numeric"
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-        />
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={!valid || save.isPending}
-          onClick={() => save.mutate(quantity)}
-        >
-          Save
-        </Button>
+  if (isLoading) {
+    return (
+      <div className="mx-auto max-w-5xl space-y-4 p-10" role="status" aria-label="Checking access">
+        <Skeleton className="h-8 w-48" />
+        <Skeleton className="h-40 w-full" />
       </div>
-    </li>
-  );
-}
+    );
+  }
 
-function OrdersPanel() {
-  const orders = useQuery({ queryKey: ["admin", "orders"], queryFn: getAdminOrders });
+  if (!isAuthenticated || user?.role !== "admin") {
+    return (
+      <StoreLayout>
+        <div className="container-page py-20">
+          {!isAuthenticated ? (
+            <EmptyState
+              icon={LogIn}
+              title="Sign in required"
+              description="Log in with an administrator account to open the admin area."
+              action={
+                <Button asChild>
+                  <Link to="/login">Log in</Link>
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState
+              icon={ShieldAlert}
+              title="Admin access required"
+              description="Your account doesn't have the admin role. Admin rights are granted by an operator from the command line."
+              action={
+                <Button asChild variant="outline">
+                  <Link to="/">Back to the store</Link>
+                </Button>
+              }
+            />
+          )}
+        </div>
+      </StoreLayout>
+    );
+  }
+
   return (
-    <Card className="gap-4 p-5 shadow-card">
-      <h2 className="text-base font-semibold">All orders</h2>
-      {orders.isPending ? (
-        <PanelSkeleton />
-      ) : orders.isError ? (
-        <p className="text-sm text-destructive">
-          {getApiErrorMessage(orders.error, "Orders could not be loaded.")}
-        </p>
-      ) : orders.data.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No orders yet.</p>
-      ) : (
-        <ul className="divide-y divide-border/60 text-sm">
-          {orders.data.map((o) => (
-            <li key={o.id} className="flex justify-between gap-3 py-2">
-              <span className="truncate">
-                {o.email ?? "unknown"} · {o.items.reduce((n, l) => n + l.quantity, 0)} items
-              </span>
-              <span>{formatMoney(o.total, o.currency)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
+    <AdminFrame>
+      <Outlet />
+    </AdminFrame>
   );
 }

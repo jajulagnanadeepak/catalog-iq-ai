@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { apiProduct, onApi, requests } from "../api";
 import { renderRoute } from "../render";
+import { currentSeason } from "@/lib/format";
 
 const body = (url: string) => requests.find((r) => r.url === url)?.data as Record<string, unknown>;
 
@@ -136,7 +137,7 @@ describe("Budget Optimizer", () => {
     });
     renderRoute("/budget");
     await userEvent.click(await screen.findByRole("button", { name: /optimise basket/i }));
-    expect(await screen.findByText("Budget Optimization Failed")).toBeInTheDocument();
+    expect(await screen.findByText("Budget optimisation failed")).toBeInTheDocument();
   });
 });
 
@@ -152,22 +153,39 @@ describe("Seasonal recommendations", () => {
         },
       };
     });
-    renderRoute("/seasonal");
+    const { router } = renderRoute("/seasonal?season=Autumn");
     expect(await screen.findByText("Autumn item")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Winter" }));
     expect(await screen.findByText("Winter item")).toBeInTheDocument();
     expect(screen.getByText("Winter headline")).toBeInTheDocument();
+    // The chosen season is kept in the URL so it can be shared.
+    expect(router.state.location.search).toEqual({ season: "Winter" });
+  });
+
+  it("defaults to the current season when none is given", async () => {
+    const asked: string[] = [];
+    onApi("GET /seasonal", ({ config }) => {
+      const season = (config.params as { season: string }).season;
+      asked.push(season);
+      return { data: { season, headline: "h", items: [] } };
+    });
+    renderRoute("/seasonal");
+    await waitFor(() => expect(asked).toEqual([currentSeason()]));
+    expect(screen.getByRole("button", { name: currentSeason() })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 
   it("shows empty and error states", async () => {
     onApi("GET /seasonal", { data: { season: "Autumn", items: [] } });
-    renderRoute("/seasonal");
+    renderRoute("/seasonal?season=Autumn");
     expect(await screen.findByText(/No products in the catalog match autumn/)).toBeInTheDocument();
   });
 
   it("shows loading then error with retry", async () => {
     onApi("GET /seasonal", { status: 500, data: { detail: "Seasonal service failed" } });
-    renderRoute("/seasonal");
+    renderRoute("/seasonal?season=Autumn");
     expect(await screen.findByText("Loading seasonal picks…")).toBeInTheDocument();
     expect(await screen.findByText("Couldn't load autumn picks")).toBeInTheDocument();
     expect(screen.getByText("Seasonal service failed")).toBeInTheDocument();

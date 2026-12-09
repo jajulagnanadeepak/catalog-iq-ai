@@ -1,60 +1,54 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
-import { PiggyBank, Wallet } from "lucide-react";
+import { Info, Loader2, Wallet } from "lucide-react";
+import { toast } from "sonner";
+
+import { formatPrice } from "@/lib/format";
+import { ProductCard, ProductGrid } from "@/components/catalog/product-card";
+import { ProductGridSkeleton } from "@/components/catalog/skeletons";
+import { ChoiceChips } from "@/components/common/choice-chips";
+import { EmptyState, ErrorState, Notice } from "@/components/common/states";
 import { AppShell } from "@/components/layout/app-shell";
-import { Card } from "@/components/ui/card";
+import { SHOP_CATEGORIES } from "@/components/layout/nav-config";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Progress } from "@/components/ui/progress";
-import { Badge } from "@/components/ui/badge";
-import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { PanelSkeleton } from "@/components/catalog/skeletons";
-import { ProductCard } from "@/components/catalog/product-card";
 import { getApiErrorMessage } from "@/lib/api/errors";
 import { postBudget } from "@/lib/api/services";
-import { CATEGORIES } from "@/lib/api/mock";
 import type { BudgetPayload } from "@/lib/api/types";
+import { cn } from "@/lib/utils";
 
 const BUDGET_FAILED = "Could not optimize budget. Please try again.";
-
-import { toast } from "sonner";
 
 export const Route = createFileRoute("/budget")({
   head: () => ({
     meta: [
-      { title: "Budget Optimizer — CatalogIQ AI" },
-      {
-        name: "description",
-        content:
-          "Allocate a fixed budget across categories and let CatalogIQ AI maximise value per dollar.",
-      },
-      { property: "og:title", content: "Budget Optimizer — CatalogIQ AI" },
-      {
-        property: "og:description",
-        content: "Budget-aware basket optimisation across categories.",
-      },
+      { title: "Budget Planner — CatalogIQ AI" },
+      { name: "description", content: "Build the best basket within a fixed budget." },
     ],
   }),
   component: BudgetPage,
 });
 
+const PRIORITIES: Record<string, BudgetPayload["priority"]> = {
+  "Best value": "value",
+  Balanced: "balanced",
+  "Highest quality": "quality",
+};
+const PRIORITY_LABEL = Object.fromEntries(
+  Object.entries(PRIORITIES).map(([k, v]) => [v, k]),
+) as Record<BudgetPayload["priority"], string>;
+
 function BudgetPage() {
   const [budget, setBudget] = useState("600");
   const [priority, setPriority] = useState<BudgetPayload["priority"]>("balanced");
   const [categories, setCategories] = useState<string[]>(["Tops", "Footwear", "Bags"]);
+  const [formError, setFormError] = useState<string | null>(null);
 
   const optimize = useMutation({
     mutationFn: postBudget,
-    // getApiErrorMessage also handles 422 responses, whose `detail` is a list.
     onError: (err: unknown) => toast.error(getApiErrorMessage(err, BUDGET_FAILED)),
   });
 
@@ -62,17 +56,18 @@ function BudgetPage() {
     setCategories((c) => (c.includes(cat) ? c.filter((x) => x !== cat) : [...c, cat]));
   }
 
-  function submit(e: FormEvent) {
-    e.preventDefault();
+  function submit(e?: FormEvent) {
+    e?.preventDefault();
     const numericBudget = Number(budget);
     if (!Number.isFinite(numericBudget) || numericBudget <= 0) {
-      toast.error("Please enter a valid budget greater than $0.");
+      setFormError("Please enter a valid budget greater than $0.");
       return;
     }
     if (categories.length === 0) {
-      toast.error("Please select at least one category.");
+      setFormError("Please select at least one category.");
       return;
     }
+    setFormError(null);
     optimize.mutate({ budget: numericBudget, categories, priority });
   }
 
@@ -80,140 +75,183 @@ function BudgetPage() {
   const usedPct = result ? Math.min(100, (result.spent / Math.max(1, result.budget)) * 100) : 0;
 
   return (
-    <AppShell title="Budget Optimizer" description="Maximise basket value against a hard ceiling">
-      <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
-        <Card className="h-fit gap-5 p-6 shadow-card">
-          <div className="flex items-center gap-2">
-            <Wallet className="size-4 text-primary" />
-            <h2 className="text-sm font-semibold">Constraints</h2>
-          </div>
-
-          <form className="space-y-5" onSubmit={submit}>
-            <div className="space-y-2">
-              <Label htmlFor="budget" className="text-xs text-muted-foreground">
-                Total budget (USD)
-              </Label>
+    <AppShell
+      title="Budget Planner"
+      eyebrow="AI studio"
+      description="Set a ceiling and the categories you need — the planner picks the strongest basket that fits."
+    >
+      <div className="grid grid-cols-1 gap-10 lg:grid-cols-[340px_1fr] lg:gap-14">
+        <form
+          onSubmit={submit}
+          noValidate
+          aria-label="Budget constraints"
+          className="h-fit space-y-6 rounded-lg border border-border bg-card p-6 lg:sticky lg:top-32"
+        >
+          <h2 className="font-display text-xl">Your constraints</h2>
+          <div className="space-y-2">
+            <Label htmlFor="budget">Total budget (USD)</Label>
+            <div className="relative">
+              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
+                $
+              </span>
               <Input
                 id="budget"
                 inputMode="numeric"
                 value={budget}
                 onChange={(e) => setBudget(e.target.value)}
+                className="h-11 pl-7 text-base tabular-nums"
               />
             </div>
+          </div>
 
-            <div className="space-y-2">
-              <Label className="text-xs text-muted-foreground">Optimise for</Label>
-              <Select
-                value={priority}
-                onValueChange={(v) => setPriority(v as BudgetPayload["priority"])}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="value">Best value</SelectItem>
-                  <SelectItem value="quality">Highest quality</SelectItem>
-                  <SelectItem value="balanced">Balanced</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+          <ChoiceChips
+            label="Optimise for"
+            options={Object.keys(PRIORITIES)}
+            value={PRIORITY_LABEL[priority]}
+            onChange={(label) => setPriority(PRIORITIES[label] ?? "balanced")}
+          />
 
-            <div className="space-y-3">
-              <Label className="text-xs text-muted-foreground">Categories</Label>
-              <div className="space-y-2.5">
-                {CATEGORIES.map((c) => (
-                  <label key={c} className="flex items-center gap-2 text-sm">
-                    <Checkbox checked={categories.includes(c)} onCheckedChange={() => toggle(c)} />
+          <fieldset>
+            <legend className="mb-2.5 text-sm font-medium">Categories</legend>
+            <div className="grid grid-cols-2 gap-2">
+              {SHOP_CATEGORIES.map((c) => {
+                const checked = categories.includes(c);
+                return (
+                  <label
+                    key={c}
+                    className={cn(
+                      "flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
+                      checked
+                        ? "border-foreground bg-secondary"
+                        : "border-border hover:border-foreground/40",
+                    )}
+                  >
+                    <Checkbox checked={checked} onCheckedChange={() => toggle(c)} />
                     {c}
                   </label>
-                ))}
-              </div>
+                );
+              })}
             </div>
+          </fieldset>
 
-            <Button type="submit" className="w-full" disabled={optimize.isPending}>
-              <PiggyBank className="size-4" />
-              {optimize.isPending ? "Optimising…" : "Optimise basket"}
-            </Button>
-          </form>
-        </Card>
+          {formError && (
+            <p role="alert" className="text-sm text-destructive">
+              {formError}
+            </p>
+          )}
 
-        <div className="space-y-6">
-          {optimize.isPending && <PanelSkeleton />}
+          <Button type="submit" size="lg" className="w-full" disabled={optimize.isPending}>
+            {optimize.isPending ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <Wallet className="size-4" />
+            )}
+            {optimize.isPending ? "Optimising…" : "Optimise basket"}
+          </Button>
+          <Notice icon={Info} className="text-xs">
+            Uses live catalogue prices. The planner is a rule-based optimiser, not a language model.
+          </Notice>
+        </form>
+
+        <div className="min-w-0 space-y-10" aria-live="polite">
+          {optimize.isPending && <ProductGridSkeleton count={3} className="xl:grid-cols-3" />}
 
           {optimize.isError && (
-            <Card className="flex flex-col items-center gap-3 p-12 text-center shadow-card border-destructive/30">
-              <PiggyBank className="size-8 text-destructive" />
-              <p className="font-semibold text-destructive">Budget Optimization Failed</p>
-              <p className="max-w-md text-sm text-muted-foreground">
-                {getApiErrorMessage(
-                  optimize.error,
-                  "We couldn't calculate an optimal basket with the selected parameters. Try adjusting your budget or categories.",
-                )}
-              </p>
-              <Button variant="outline" size="sm" onClick={submit}>
-                Retry optimization
-              </Button>
-            </Card>
+            <ErrorState
+              title="Budget optimisation failed"
+              message={getApiErrorMessage(
+                optimize.error,
+                "We couldn't calculate a basket with these settings. Try adjusting your budget or categories.",
+              )}
+              onRetry={() => submit()}
+              retryLabel="Retry optimisation"
+            />
           )}
 
           {!optimize.isPending && !optimize.isError && !result && (
-            <Card className="items-center gap-2 p-16 text-center shadow-card">
-              <PiggyBank className="size-8 text-muted-foreground" />
-              <p className="font-medium">No plan yet</p>
-              <p className="max-w-sm text-sm text-muted-foreground">
-                Set a budget and pick categories — the optimizer will assemble the highest-value
-                basket that fits.
-              </p>
-            </Card>
+            <EmptyState
+              icon={Wallet}
+              title="No plan yet"
+              description="Set a budget and pick categories — the planner will assemble the highest-value basket that fits."
+            />
           )}
 
           {!optimize.isPending && result && result.allocations.length === 0 && (
-            <Card className="items-center gap-3 p-14 text-center shadow-card">
-              <PiggyBank className="size-8 text-warning" />
-              <p className="font-semibold">No items match your budget</p>
-              <p className="max-w-md text-sm text-muted-foreground">
-                No catalog items in the selected categories were found under ${result.budget}. Try
-                increasing your budget or selecting additional categories.
-              </p>
-            </Card>
+            <EmptyState
+              icon={Wallet}
+              title="No items match your budget"
+              description={`No catalogue items in the selected categories fit within ${formatPrice(result.budget)}. Try a higher budget or more categories.`}
+            />
           )}
 
           {!optimize.isPending && result && result.allocations.length > 0 && (
             <>
-              <Card className="gap-4 p-6 shadow-card">
-                <div className="grid gap-4 sm:grid-cols-3">
+              <section
+                aria-label="Budget summary"
+                className="rounded-lg border border-border bg-card p-6"
+              >
+                <dl className="grid grid-cols-3 gap-4">
                   {[
-                    ["Budget", `$${result.budget.toFixed(0)}`],
-                    ["Allocated", `$${result.spent.toFixed(0)}`],
-                    ["Remaining", `$${result.saved.toFixed(0)}`],
+                    ["Budget", result.budget],
+                    ["Allocated", result.spent],
+                    ["Remaining", result.saved],
                   ].map(([label, value]) => (
                     <div key={label}>
-                      <p className="text-xs text-muted-foreground">{label}</p>
-                      <p className="font-display text-2xl font-semibold">{value}</p>
+                      <dt className="eyebrow">{label}</dt>
+                      <dd className="mt-1 font-display text-2xl tabular-nums sm:text-3xl">
+                        {formatPrice(Number(value)).replace(/\.00$/, "")}
+                      </dd>
                     </div>
                   ))}
+                </dl>
+                <div
+                  className="mt-6 flex h-3 overflow-hidden rounded-full bg-secondary"
+                  role="img"
+                  aria-label={`${usedPct.toFixed(0)}% of budget allocated`}
+                >
+                  {result.allocations.map((a, i) => (
+                    <div
+                      key={a.product.id}
+                      className={cn(
+                        "h-full border-r border-card last:border-r-0",
+                        i % 2 ? "bg-brand" : "bg-foreground",
+                      )}
+                      style={{ width: `${(a.amount / Math.max(1, result.budget)) * 100}%` }}
+                      title={`${a.category}: ${formatPrice(a.amount)}`}
+                    />
+                  ))}
                 </div>
-                <Progress value={usedPct} />
-                <p className="text-xs text-muted-foreground">
+                <p className="mt-3 text-xs text-muted-foreground">
                   {usedPct.toFixed(0)}% of budget allocated across {result.allocations.length}{" "}
                   {result.allocations.length === 1 ? "item" : "items"}.
                 </p>
-              </Card>
-
-              <div>
-                <h2 className="mb-4 text-base font-semibold">Allocation</h2>
-                <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-                  {result.allocations.map((a) => (
-                    <div key={a.product.id} className="space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm font-medium">{a.category}</span>
-                        <Badge variant="secondary">${a.amount.toFixed(0)}</Badge>
-                      </div>
-                      <ProductCard product={a.product} />
-                    </div>
+                <ul className="mt-5 divide-y divide-border border-t border-border text-sm">
+                  {result.allocations.map((a, i) => (
+                    <li key={a.product.id} className="flex items-center justify-between py-2.5">
+                      <span className="flex items-center gap-2.5">
+                        <span
+                          className={cn(
+                            "size-2.5 rounded-full",
+                            i % 2 ? "bg-brand" : "bg-foreground",
+                          )}
+                          aria-hidden="true"
+                        />
+                        {a.category}
+                      </span>
+                      <span className="tabular-nums">{formatPrice(a.amount)}</span>
+                    </li>
                   ))}
-                </div>
-              </div>
+                </ul>
+              </section>
+
+              <section>
+                <h2 className="mb-6 font-display text-2xl">Your basket</h2>
+                <ProductGrid dense>
+                  {result.allocations.map((a) => (
+                    <ProductCard key={a.product.id} product={a.product} eyebrow={a.category} />
+                  ))}
+                </ProductGrid>
+              </section>
             </>
           )}
         </div>

@@ -421,5 +421,6 @@ Original scope: server-side cart and orders, inventory, checkout without real pa
 11. **WS-C**: unified catalogue ✅ merged (PR #57, `3c5b5bb`); C-2 `--apply` awaits owner review
 12. **WS-J**: deployment readiness ✅ merged (PR #58, `86e7000`); J-5 needs the owner
 13. **WS-M**: advanced commerce ✅ merged (PR #59, `07af73c`); LLM copilot and feedback loop deferred
+14. **WS-N**: complete e-commerce frontend redesign (branch `ui/complete-ecommerce-redesign`): storefront, account, cart/checkout, AI tools and admin. Follow-ups that need backend work: admin users API, product CRUD API, server-side wishlist, size/colour on order lines, brand/availability filters, multiple product images
 
 Each workstream follows the checkpoint workflow in `PROJECT_PROGRESS.md` §9, with every git step individually approved. The audit's original order put WS-E4 before WS-D; the owner's order is used. The one dependency to handle is that WS-D comes before the frontend test framework (WS-K). See the WS-D scope for how it is validated in the meantime.

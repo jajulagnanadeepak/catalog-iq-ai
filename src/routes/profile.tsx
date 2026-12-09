@@ -1,53 +1,99 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { Bell, Loader2, LogIn, Shield, User } from "lucide-react";
-import { AppShell } from "@/components/layout/app-shell";
-import { Card } from "@/components/ui/card";
+import { KeyRound, Loader2, LogOut, ShieldCheck, User } from "lucide-react";
+
+import { AccountLayout } from "@/components/account/account-layout";
+import { useAuth, getUserInitials } from "@/components/auth-context";
+import { EmptyState } from "@/components/common/states";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
-import { Badge } from "@/components/ui/badge";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { useAuth, getUserInitials } from "@/components/auth-context";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export const Route = createFileRoute("/profile")({
   head: () => ({
     meta: [
-      { title: "Your Profile — CatalogIQ AI" },
-      {
-        name: "description",
-        content: "Manage your CatalogIQ AI account, style preferences and notification settings.",
-      },
-      { property: "og:title", content: "Your Profile — CatalogIQ AI" },
-      { property: "og:description", content: "Account and preference settings." },
+      { title: "Profile & settings — CatalogIQ AI" },
+      { name: "description", content: "Manage your CatalogIQ account and style preferences." },
     ],
   }),
   component: ProfilePage,
 });
 
-const PREFS = [
-  ["Personalised recommendations", "Use browsing history to tune AI results."],
-  ["Price drop alerts", "Notify me when saved items get cheaper."],
-  ["Weekly seasonal digest", "A curated edit every Monday morning."],
-] as const;
+const MAX_NAME = 100;
+const MAX_KEYWORDS = 200;
+
+function Panel({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="rounded-lg border border-border bg-card">
+      <div className="border-b border-border px-6 py-4">
+        <h2 className="font-display text-lg">{title}</h2>
+        {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
+      </div>
+      <div className="p-6">{children}</div>
+    </section>
+  );
+}
 
 function ProfilePage() {
-  const { user, isLoading, isAuthenticated, updateProfile } = useAuth();
+  const { user, isLoading, isAuthenticated, updateProfile, logout } = useAuth();
+  const navigate = useNavigate();
 
-  const [fullName, setFullName] = useState("");
-  const [preferredSize, setPreferredSize] = useState("");
-  const [styleKeywords, setStyleKeywords] = useState("");
+  const initial = {
+    fullName: user?.full_name ?? "",
+    preferredSize: user?.preferred_size ?? "",
+    styleKeywords: user?.style_keywords ?? "",
+  };
+  const [form, setForm] = useState(initial);
+  const [errors, setErrors] = useState<Partial<Record<keyof typeof initial, string>>>({});
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (user) {
-      setFullName(user.full_name ?? "");
-      setPreferredSize(user.preferred_size ?? "");
-      setStyleKeywords(user.style_keywords ?? "");
+      setForm({
+        fullName: user.full_name ?? "",
+        preferredSize: user.preferred_size ?? "",
+        styleKeywords: user.style_keywords ?? "",
+      });
     }
   }, [user]);
+
+  const dirty =
+    form.fullName !== initial.fullName ||
+    form.preferredSize !== initial.preferredSize ||
+    form.styleKeywords !== initial.styleKeywords;
+
+  function validate() {
+    const next: typeof errors = {};
+    if (form.fullName.trim().length > MAX_NAME)
+      next.fullName = `Use ${MAX_NAME} characters or fewer.`;
+    if (form.preferredSize.trim().length > 20) next.preferredSize = "Use 20 characters or fewer.";
+    if (form.styleKeywords.trim().length > MAX_KEYWORDS)
+      next.styleKeywords = `Use ${MAX_KEYWORDS} characters or fewer.`;
+    setErrors(next);
+    return Object.keys(next).length === 0;
+  }
 
   async function handleSave(e: FormEvent) {
     e.preventDefault();
@@ -55,13 +101,13 @@ function ProfilePage() {
       toast.error("Please log in to update your profile.");
       return;
     }
-
+    if (!validate()) return;
     setSaving(true);
     try {
       await updateProfile({
-        full_name: fullName,
-        preferred_size: preferredSize,
-        style_keywords: styleKeywords,
+        full_name: form.fullName.trim(),
+        preferred_size: form.preferredSize.trim(),
+        style_keywords: form.styleKeywords.trim(),
       });
       toast.success("Profile updated successfully");
     } catch {
@@ -71,143 +117,173 @@ function ProfilePage() {
     }
   }
 
-  const initials = getUserInitials(user);
+  function signOutEverywhere() {
+    // POST /auth/logout revokes every token for this account server-side.
+    logout();
+    toast.success("Signed out on all devices");
+    void navigate({ to: "/login" });
+  }
+
+  const field = (key: keyof typeof form) => ({
+    value: form[key],
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) =>
+      setForm((f) => ({ ...f, [key]: e.target.value })),
+    "aria-invalid": errors[key] ? true : undefined,
+    "aria-describedby": errors[key] ? `${key}-error` : undefined,
+  });
 
   return (
-    <AppShell title="Profile" description="Account, preferences and AI personalisation">
+    <AccountLayout title="Profile & settings" description="Your details and style preferences.">
       {isLoading ? (
-        <Card className="flex items-center justify-center p-16 shadow-card">
-          <Loader2 className="size-6 animate-spin text-muted-foreground" />
-          <span className="ml-2 text-sm text-muted-foreground">Loading profile…</span>
-        </Card>
+        <div className="space-y-4" role="status" aria-label="Loading profile">
+          <Skeleton className="h-24 w-full" />
+          <Skeleton className="h-64 w-full" />
+        </div>
       ) : !isAuthenticated ? (
-        <Card className="flex flex-col items-center gap-4 p-12 text-center shadow-card">
-          <User className="size-10 text-muted-foreground" />
-          <div>
-            <h2 className="text-lg font-semibold">Not logged in</h2>
-            <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-              Sign in to manage your personalized style preferences, sizes, and saved
-              recommendations.
-            </p>
-          </div>
-          <div className="flex gap-3">
-            <Button asChild>
-              <Link to="/login">
-                <LogIn className="size-4" /> Log in
-              </Link>
-            </Button>
-            <Button asChild variant="outline">
-              <Link to="/signup">Create account</Link>
-            </Button>
-          </div>
-        </Card>
+        <EmptyState
+          icon={User}
+          title="Not logged in"
+          description="Log in to manage your details, preferred size and style keywords."
+          action={
+            <>
+              <Button asChild>
+                <Link to="/login">Log in</Link>
+              </Button>
+              <Button asChild variant="outline">
+                <Link to="/signup">Create account</Link>
+              </Button>
+            </>
+          }
+        />
       ) : (
-        <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
-          <Card className="gap-6 p-6 shadow-card">
-            <div className="flex items-center gap-4">
-              <Avatar className="size-14">
-                <AvatarFallback className="bg-primary font-semibold text-primary-foreground">
-                  {initials}
-                </AvatarFallback>
-              </Avatar>
-              <div className="min-w-0">
-                <h2 className="truncate text-lg font-semibold">
-                  {user?.full_name || "CatalogIQ User"}
-                </h2>
-                <p className="truncate text-sm text-muted-foreground">{user?.email}</p>
-              </div>
-              <Badge variant="secondary" className="ml-auto shrink-0">
-                Active
-              </Badge>
+        <div className="space-y-6">
+          <div className="flex flex-wrap items-center gap-4 rounded-lg border border-border bg-card p-6">
+            <Avatar className="size-16">
+              <AvatarFallback className="bg-foreground font-display text-xl text-background">
+                {getUserInitials(user)}
+              </AvatarFallback>
+            </Avatar>
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-display text-xl">{user?.full_name || "Your account"}</p>
+              <p className="truncate text-sm text-muted-foreground">{user?.email}</p>
             </div>
+            <span className="rounded-full border border-border px-3 py-1 text-xs capitalize text-muted-foreground">
+              {user?.role ?? "customer"} · {user?.is_active === false ? "inactive" : "active"}
+            </span>
+          </div>
 
-            <form className="grid gap-4 sm:grid-cols-2" onSubmit={handleSave}>
+          <Panel
+            title="Personal information"
+            description="Your size and style keywords help the AI stylist and recommendations."
+          >
+            <form className="grid gap-5 sm:grid-cols-2" onSubmit={handleSave} noValidate>
               <div className="space-y-2">
                 <Label htmlFor="name">Full name</Label>
                 <Input
                   id="name"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Your Name"
+                  autoComplete="name"
+                  placeholder="Your name"
+                  {...field("fullName")}
                 />
+                {errors.fullName && (
+                  <p id="fullName-error" className="text-xs text-destructive">
+                    {errors.fullName}
+                  </p>
+                )}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="email">Email</Label>
-                <Input
-                  id="email"
-                  type="email"
-                  value={user?.email ?? ""}
-                  disabled
-                  className="bg-muted/50"
-                />
+                <Input id="email" type="email" value={user?.email ?? ""} disabled readOnly />
+                <p className="text-xs text-muted-foreground">Email can&apos;t be changed here.</p>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="size">Preferred size</Label>
-                <Input
-                  id="size"
-                  value={preferredSize}
-                  onChange={(e) => setPreferredSize(e.target.value)}
-                  placeholder="e.g. M, L, 32/34"
-                />
+                <Input id="size" placeholder="e.g. M, L, 32/34" {...field("preferredSize")} />
+                {errors.preferredSize && (
+                  <p id="preferredSize-error" className="text-xs text-destructive">
+                    {errors.preferredSize}
+                  </p>
+                )}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="style">Style keywords</Label>
                 <Input
                   id="style"
-                  value={styleKeywords}
-                  onChange={(e) => setStyleKeywords(e.target.value)}
                   placeholder="e.g. minimal, utility, neutral"
+                  {...field("styleKeywords")}
                 />
+                {errors.styleKeywords && (
+                  <p id="styleKeywords-error" className="text-xs text-destructive">
+                    {errors.styleKeywords}
+                  </p>
+                )}
               </div>
-              <div className="sm:col-span-2">
-                <Button type="submit" disabled={saving}>
-                  {saving ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : (
-                    <User className="size-4" />
-                  )}
+              <div className="flex flex-wrap gap-2 sm:col-span-2">
+                <Button type="submit" disabled={saving || !dirty}>
+                  {saving && <Loader2 className="size-4 animate-spin" />}
                   {saving ? "Saving…" : "Save changes"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={saving || !dirty}
+                  onClick={() => {
+                    setForm(initial);
+                    setErrors({});
+                  }}
+                >
+                  Cancel
                 </Button>
               </div>
             </form>
-          </Card>
+          </Panel>
 
-          <div className="space-y-6">
-            <Card className="gap-4 p-6 shadow-card">
-              <div className="flex items-center gap-2">
-                <Bell className="size-4 text-primary" />
-                <h2 className="text-sm font-semibold">AI &amp; notifications</h2>
-              </div>
-              {PREFS.map(([title, body]) => (
-                <div key={title} className="flex items-start justify-between gap-4">
-                  <div>
-                    <p className="text-sm font-medium">{title}</p>
-                    <p className="text-xs text-muted-foreground">{body}</p>
-                  </div>
-                  <Switch
-                    defaultChecked
-                    onCheckedChange={() => toast.success("Preference saved")}
-                  />
+          <Panel title="Security">
+            <div className="space-y-5">
+              <div className="flex items-start gap-3">
+                <KeyRound className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                <div>
+                  <p className="text-sm font-medium">Password</p>
+                  <p className="text-sm text-muted-foreground">
+                    Changing or resetting a password isn&apos;t available in this version.
+                  </p>
                 </div>
-              ))}
-            </Card>
-
-            <Card className="gap-3 p-6 shadow-card">
-              <div className="flex items-center gap-2">
-                <Shield className="size-4 text-primary" />
-                <h2 className="text-sm font-semibold">Account security</h2>
               </div>
-              <p className="text-sm text-muted-foreground">
-                You sign in with a JSON Web Token that expires after a set time. Password reset is
-                not available yet.
-              </p>
-              <Button variant="outline" disabled>
-                Reset password (not available)
-              </Button>
-            </Card>
-          </div>
+              <div className="flex flex-wrap items-start justify-between gap-3 border-t border-border pt-5">
+                <div className="flex items-start gap-3">
+                  <ShieldCheck className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+                  <div>
+                    <p className="text-sm font-medium">Sessions</p>
+                    <p className="text-sm text-muted-foreground">
+                      Signing out revokes every session for this account, on all devices.
+                    </p>
+                  </div>
+                </div>
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button variant="outline">
+                      <LogOut className="size-4" /> Sign out everywhere
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Sign out on all devices?</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        Every active session for {user?.email} will end. Your bag and wishlist on
+                        this device are kept.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                      <AlertDialogAction onClick={signOutEverywhere}>Sign out</AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              </div>
+            </div>
+          </Panel>
         </div>
       )}
-    </AppShell>
+    </AccountLayout>
   );
 }

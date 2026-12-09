@@ -41,20 +41,26 @@ describe("orders and demo checkout (WS-M)", () => {
     expect(await screen.findByText("Log in to see your orders")).toBeInTheDocument();
   });
 
-  it("checkout sends only ids and quantities and shows the order", async () => {
+  it("checkout sends only ids and quantities and shows the confirmation", async () => {
     window.localStorage.setItem("catalogiq.token", "tok");
     cartStore.addItem(coat, 1);
     onApi("GET /auth/me", { data: customer });
     onApi("PUT /cart", { data: {} });
     onApi("POST /orders", { status: 201, data: order });
-    onApi("GET /orders", { data: [order] });
-    renderRoute("/orders");
+    onApi(`GET /orders/${order.id}`, { data: order });
+    const { router } = renderRoute("/orders");
 
+    // The bag drawer links to the checkout page.
     await userEvent.click(
       await screen.findByRole("button", { name: /shopping cart with 1 items/i }),
     );
     const dialog = await screen.findByRole("dialog");
-    await userEvent.click(within(dialog).getByRole("button", { name: /checkout/i }));
+    await userEvent.click(within(dialog).getByRole("link", { name: /^checkout$/i }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/checkout"));
+
+    // Demo checkout is clearly labelled before the order is placed.
+    expect(screen.getByText(/This is a demo checkout\./)).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: /place demo order/i }));
 
     await waitFor(() =>
       expect(
@@ -63,8 +69,46 @@ describe("orders and demo checkout (WS-M)", () => {
         items: [{ product_id: "p-001", quantity: 1 }],
       }),
     );
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/order/${order.id}`));
     expect(await screen.findByText("Demo order — not charged")).toBeInTheDocument();
     expect(cartStore.getItems()).toEqual([]);
+  });
+
+  it("asks anonymous shoppers to log in before placing an order", async () => {
+    cartStore.addItem(coat, 1);
+    renderRoute("/checkout");
+    expect(await screen.findByRole("button", { name: /place demo order/i })).toBeDisabled();
+    expect(screen.getAllByRole("link", { name: /log in/i }).length).toBeGreaterThan(0);
+    expect(requests.some((r) => r.method === "POST" && r.url === "/orders")).toBe(false);
+  });
+
+  it("shows an order history entry with a link to its details", async () => {
+    window.localStorage.setItem("catalogiq.token", "tok");
+    onApi("GET /auth/me", { data: customer });
+    onApi("GET /orders", { data: [order] });
+    renderRoute("/orders");
+    expect(await screen.findByText("Demo order — not charged")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /view order/i })).toHaveAttribute(
+      "href",
+      `/order/${order.id}`,
+    );
+  });
+
+  it("shows not-found for another customer's order", async () => {
+    window.localStorage.setItem("catalogiq.token", "tok");
+    onApi("GET /auth/me", { data: customer });
+    onApi("GET /orders/nope", { status: 404, data: { detail: "Order not found." } });
+    renderRoute("/order/nope");
+    expect(await screen.findByText("Order not found")).toBeInTheDocument();
+  });
+
+  it("shows the cart page with server-safe totals and an empty state", async () => {
+    cartStore.addItem(coat, 2);
+    renderRoute("/cart");
+    expect(await screen.findByText("Wool Coat")).toBeInTheDocument();
+    expect(screen.getAllByText("$578.00").length).toBeGreaterThan(0);
+    await userEvent.click(screen.getByRole("button", { name: /remove wool coat/i }));
+    expect(await screen.findByText("Your bag is empty")).toBeInTheDocument();
   });
 
   it("hides admin tools from customers", async () => {
@@ -74,15 +118,54 @@ describe("orders and demo checkout (WS-M)", () => {
     expect(await screen.findByText("Admin access required")).toBeInTheDocument();
   });
 
-  it("shows inventory and all orders to admins", async () => {
+  it("asks anonymous visitors to sign in for admin", async () => {
+    renderRoute("/admin");
+    expect(await screen.findByText("Sign in required")).toBeInTheDocument();
+    expect(requests.some((r) => r.url.startsWith("/admin"))).toBe(false);
+  });
+
+  it("shows and saves stock on the admin products page", async () => {
     window.localStorage.setItem("catalogiq.token", "tok");
     onApi("GET /auth/me", { data: { ...customer, role: "admin" } });
     onApi("GET /admin/inventory", {
       data: [{ product_id: "p-001", name: "Wool Coat", in_stock: true, quantity: 3 }],
     });
+    onApi("PUT /admin/inventory/p-001", { data: {} });
+    renderRoute("/admin/products");
+    const input = await screen.findByLabelText("Stock for Wool Coat");
+    expect(input).toHaveValue("3");
+    await userEvent.clear(input);
+    await userEvent.type(input, "7");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(
+        requests.find((r) => r.method === "PUT" && r.url === "/admin/inventory/p-001")?.data,
+      ).toEqual({
+        quantity: 7,
+      }),
+    );
+  });
+
+  it("lists all orders and derives customers for admins", async () => {
+    window.localStorage.setItem("catalogiq.token", "tok");
+    onApi("GET /auth/me", { data: { ...customer, role: "admin" } });
     onApi("GET /admin/orders", { data: [{ ...order, email: "x@example.com" }] });
-    renderRoute("/admin");
-    expect(await screen.findByLabelText("Stock for Wool Coat")).toHaveValue("3");
+    renderRoute("/admin/orders");
     expect(await screen.findByText(/x@example.com/)).toBeInTheDocument();
+  });
+
+  it("admin dashboard shows real counts and marks unavailable metrics", async () => {
+    window.localStorage.setItem("catalogiq.token", "tok");
+    onApi("GET /auth/me", { data: { ...customer, role: "admin" } });
+    onApi("GET /admin/orders", { data: [{ ...order, email: "x@example.com" }] });
+    onApi("GET /admin/inventory", {
+      data: [{ product_id: "p-001", name: "Wool Coat", in_stock: false, quantity: 0 }],
+    });
+    onApi("GET /products", { data: { items: [], total: 12, page: 1, page_size: 100 } });
+    renderRoute("/admin");
+    expect((await screen.findAllByText("$289.00")).length).toBe(2); // stat + recent order
+    expect(screen.getByText("12")).toBeInTheDocument();
+    // No users endpoint exists, so no number is invented.
+    expect(screen.getByText("Not available")).toBeInTheDocument();
   });
 });
