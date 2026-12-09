@@ -58,7 +58,7 @@ function SeasonalPage() {
             className={cn(
               "rounded-full border px-5 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
               s === season
-                ? "border-foreground bg-foreground text-background"
+                ? "border-primary bg-primary text-primary-foreground"
                 : "border-border text-muted-foreground hover:border-foreground/40 hover:text-foreground",
             )}
           >

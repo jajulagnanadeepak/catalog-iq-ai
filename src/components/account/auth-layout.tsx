@@ -43,7 +43,7 @@ export function AuthLayout({
           </div>
         </main>
       </div>
-      <aside className="relative hidden overflow-hidden bg-foreground p-12 text-background lg:flex lg:flex-col lg:justify-end">
+      <aside className="relative hidden overflow-hidden bg-deep p-12 text-white lg:flex lg:flex-col lg:justify-end">
         {aside}
       </aside>
     </div>

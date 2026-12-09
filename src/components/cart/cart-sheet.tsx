@@ -55,7 +55,7 @@ export function CartSheet() {
         >
           <ShoppingBag className="size-[18px]" />
           {count > 0 && (
-            <span className="absolute right-0.5 top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-foreground px-1 text-[10px] font-semibold leading-none text-background">
+            <span className="absolute right-0.5 top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none text-primary-foreground">
               {count > 99 ? "99+" : count}
             </span>
           )}
@@ -64,7 +64,7 @@ export function CartSheet() {
 
       <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-md">
         <SheetHeader className="border-b border-border px-6 py-5">
-          <SheetTitle className="font-display text-xl font-normal">
+          <SheetTitle className="font-display text-xl font-bold">
             Your bag {count > 0 && <span className="text-muted-foreground">({count})</span>}
           </SheetTitle>
           <SheetDescription className="sr-only">Items in your shopping bag</SheetDescription>

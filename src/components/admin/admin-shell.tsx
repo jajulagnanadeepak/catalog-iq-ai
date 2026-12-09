@@ -66,7 +66,7 @@ function SidebarBrand() {
   return (
     <div className="flex h-16 items-center gap-2 border-b border-sidebar-border px-5">
       <Logo />
-      <span className="rounded-sm bg-foreground px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-background">
+      <span className="rounded-sm bg-primary px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-primary-foreground">
         Admin
       </span>
     </div>
@@ -86,7 +86,7 @@ function AdminUserMenu() {
           aria-label="Admin account menu"
         >
           <Avatar className="size-8">
-            <AvatarFallback className="bg-foreground text-[11px] font-semibold text-background">
+            <AvatarFallback className="bg-primary text-[11px] font-semibold text-primary-foreground">
               {getUserInitials(user)}
             </AvatarFallback>
           </Avatar>
