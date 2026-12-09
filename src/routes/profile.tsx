@@ -3,6 +3,12 @@ import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { KeyRound, Loader2, LogOut, ShieldCheck, User } from "lucide-react";
 
+import {
+  ChangeEmailDialog,
+  ChangePasswordForm,
+  DeleteAccountDialog,
+} from "@/components/account/security-forms";
+import { PHONE_RE } from "@/lib/api/account";
 import { AccountLayout } from "@/components/account/account-layout";
 import { useAuth, getUserInitials } from "@/components/auth-context";
 import { EmptyState } from "@/components/common/states";
@@ -64,6 +70,7 @@ function ProfilePage() {
     fullName: user?.full_name ?? "",
     preferredSize: user?.preferred_size ?? "",
     styleKeywords: user?.style_keywords ?? "",
+    phone: user?.phone ?? "",
   };
   const [form, setForm] = useState(initial);
   const [errors, setErrors] = useState<Partial<Record<keyof typeof initial, string>>>({});
@@ -75,6 +82,7 @@ function ProfilePage() {
         fullName: user.full_name ?? "",
         preferredSize: user.preferred_size ?? "",
         styleKeywords: user.style_keywords ?? "",
+        phone: user.phone ?? "",
       });
     }
   }, [user]);
@@ -82,13 +90,16 @@ function ProfilePage() {
   const dirty =
     form.fullName !== initial.fullName ||
     form.preferredSize !== initial.preferredSize ||
-    form.styleKeywords !== initial.styleKeywords;
+    form.styleKeywords !== initial.styleKeywords ||
+    form.phone !== initial.phone;
 
   function validate() {
     const next: typeof errors = {};
     if (form.fullName.trim().length > MAX_NAME)
       next.fullName = `Use ${MAX_NAME} characters or fewer.`;
     if (form.preferredSize.trim().length > 20) next.preferredSize = "Use 20 characters or fewer.";
+    if (form.phone.trim() && !PHONE_RE.test(form.phone.trim()))
+      next.phone = "Enter a valid phone number, e.g. +91 98765 43210.";
     if (form.styleKeywords.trim().length > MAX_KEYWORDS)
       next.styleKeywords = `Use ${MAX_KEYWORDS} characters or fewer.`;
     setErrors(next);
@@ -108,6 +119,7 @@ function ProfilePage() {
         full_name: form.fullName.trim(),
         preferred_size: form.preferredSize.trim(),
         style_keywords: form.styleKeywords.trim(),
+        phone: form.phone.trim(),
       });
       toast.success("Profile updated successfully");
     } catch {
@@ -194,7 +206,22 @@ function ProfilePage() {
               <div className="space-y-2">
                 <Label htmlFor="email">Email</Label>
                 <Input id="email" type="email" value={user?.email ?? ""} disabled readOnly />
-                <p className="text-xs text-muted-foreground">Email can&apos;t be changed here.</p>
+                <ChangeEmailDialog currentEmail={user?.email ?? ""} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="phone">Phone</Label>
+                <Input
+                  id="phone"
+                  type="tel"
+                  autoComplete="tel"
+                  placeholder="+91 98765 43210"
+                  {...field("phone")}
+                />
+                {errors.phone && (
+                  <p id="phone-error" className="text-xs text-destructive">
+                    {errors.phone}
+                  </p>
+                )}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="size">Preferred size</Label>
@@ -244,9 +271,10 @@ function ProfilePage() {
                 <KeyRound className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                 <div>
                   <p className="text-sm font-medium">Password</p>
-                  <p className="text-sm text-muted-foreground">
-                    Changing or resetting a password isn&apos;t available in this version.
+                  <p className="mb-4 text-sm text-muted-foreground">
+                    Changing it signs you out on every other device.
                   </p>
+                  <ChangePasswordForm />
                 </div>
               </div>
               <div className="flex flex-wrap items-start justify-between gap-3 border-t border-border pt-5">
@@ -280,6 +308,16 @@ function ProfilePage() {
                   </AlertDialogContent>
                 </AlertDialog>
               </div>
+            </div>
+          </Panel>
+
+          <Panel title="Delete account">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="max-w-lg text-sm text-muted-foreground">
+                Permanently delete your account and personal data. Orders are kept as anonymised
+                records.
+              </p>
+              <DeleteAccountDialog />
             </div>
           </Panel>
         </div>

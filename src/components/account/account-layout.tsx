@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { Heart, LayoutGrid, LogIn, Package, User } from "lucide-react";
+import { Heart, LayoutGrid, LogIn, MapPin, Package, User } from "lucide-react";
 
 import { useAuth } from "@/components/auth-context";
 import { EmptyState } from "@/components/common/states";
@@ -12,6 +12,7 @@ const ACCOUNT_NAV = [
   { to: "/dashboard", label: "Overview", icon: LayoutGrid },
   { to: "/orders", label: "Orders", icon: Package },
   { to: "/wishlist", label: "Wishlist", icon: Heart },
+  { to: "/addresses", label: "Addresses", icon: MapPin },
   { to: "/profile", label: "Profile & settings", icon: User },
 ] as const;
 
