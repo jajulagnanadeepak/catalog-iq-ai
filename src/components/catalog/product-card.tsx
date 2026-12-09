@@ -129,7 +129,7 @@ export function ProductCard({
               </span>
             )}
             {!isReference && !product.inStock && (
-              <span className="rounded-sm bg-foreground px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-background">
+              <span className="rounded-sm bg-primary px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-primary-foreground">
                 Out of stock
               </span>
             )}
@@ -163,7 +163,7 @@ export function ProductCard({
               type="button"
               onClick={handleAddToCart}
               aria-label={`Add ${product.name} to bag`}
-              className="flex h-10 w-full items-center justify-center gap-2 rounded-md bg-background/95 text-xs font-semibold uppercase tracking-wider text-foreground shadow-sm backdrop-blur transition hover:bg-foreground hover:text-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="flex h-10 w-full items-center justify-center gap-2 rounded-md bg-background/95 text-xs font-semibold uppercase tracking-wider text-foreground shadow-sm backdrop-blur transition hover:bg-primary hover:text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {justAdded ? (
                 <>

@@ -39,7 +39,7 @@ function OrderDetail({ order, onClose }: { order: Order | null; onClose: () => v
         {order && (
           <>
             <SheetHeader>
-              <SheetTitle className="font-display text-xl font-normal">
+              <SheetTitle className="font-display text-xl font-bold">
                 Order #{order.id.slice(-8).toUpperCase()}
               </SheetTitle>
               <SheetDescription>{formatOrderDate(order.created_at, true)}</SheetDescription>

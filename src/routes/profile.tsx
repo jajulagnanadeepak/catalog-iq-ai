@@ -159,7 +159,7 @@ function ProfilePage() {
         <div className="space-y-6">
           <div className="flex flex-wrap items-center gap-4 rounded-lg border border-border bg-card p-6">
             <Avatar className="size-16">
-              <AvatarFallback className="bg-foreground font-display text-xl text-background">
+              <AvatarFallback className="bg-primary font-display text-xl text-primary-foreground">
                 {getUserInitials(user)}
               </AvatarFallback>
             </Avatar>

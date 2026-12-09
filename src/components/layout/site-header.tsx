@@ -114,7 +114,7 @@ function AccountMenu() {
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="icon" className="rounded-full" aria-label="Account menu">
           <Avatar className="size-8">
-            <AvatarFallback className="bg-foreground text-[11px] font-semibold text-background">
+            <AvatarFallback className="bg-primary text-[11px] font-semibold text-primary-foreground">
               {getUserInitials(user)}
             </AvatarFallback>
           </Avatar>
@@ -257,7 +257,7 @@ function MobileMenu() {
 
 export function AnnouncementBar() {
   return (
-    <div className="bg-foreground text-background">
+    <div className="bg-deep text-white">
       <p className="container-page py-2 text-center text-[11px] font-medium tracking-wide sm:text-xs">
         Demo storefront — checkout places a real order record, but no payment is ever taken.
       </p>

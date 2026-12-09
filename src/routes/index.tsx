@@ -45,7 +45,7 @@ function Hero({ products }: { products: Product[] | undefined }) {
       <div className="animate-rise">
         <p className="eyebrow">The {currentSeason().toLowerCase()} edit</p>
         <h1 className="mt-4 text-[2.6rem] leading-[1.05] sm:text-6xl lg:text-[4.25rem]">
-          A considered wardrobe, found by <em className="text-brand">describing it.</em>
+          A considered wardrobe, found by <span className="text-primary">describing it.</span>
         </h1>
         <p className="mt-6 max-w-lg text-base leading-relaxed text-muted-foreground sm:text-lg">
           Outerwear, knitwear, footwear and bags from independent makers. Tell us what you need in
@@ -106,13 +106,13 @@ function Hero({ products }: { products: Product[] | undefined }) {
         ) : (
           <Skeleton className="mt-10 aspect-[3/4] rounded-md" />
         )}
-        <div className="flex flex-col justify-end rounded-md bg-foreground p-4 text-background sm:p-5">
+        <div className="flex flex-col justify-end rounded-xl bg-deep p-4 text-white sm:p-5">
           <p className="font-display text-lg leading-snug sm:text-xl">
             Upload a photo, find the piece.
           </p>
           <Link
             to="/visual-search"
-            className="mt-3 inline-flex items-center gap-1 text-xs font-medium uppercase tracking-wider text-background/80 hover:text-background"
+            className="mt-3 inline-flex items-center gap-1 text-xs font-medium uppercase tracking-wider text-primary-foreground/80 hover:text-primary-foreground"
           >
             Visual search <ArrowUpRight className="size-3.5" aria-hidden="true" />
           </Link>

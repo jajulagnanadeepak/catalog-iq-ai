@@ -10,17 +10,20 @@ export function Logo({ compact = false, className }: { compact?: boolean; classN
       to="/"
       aria-label="CatalogIQ home"
       className={cn(
-        "inline-flex items-baseline gap-0.5 rounded-sm font-display text-[22px] leading-none tracking-tight text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+        "inline-flex items-center gap-2 rounded-md font-display text-xl font-extrabold leading-none tracking-tight text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
         className,
       )}
     >
-      {compact ? (
-        <span>C</span>
-      ) : (
-        <>
-          <span>CatalogIQ</span>
-          <span className="text-brand">.</span>
-        </>
+      <span
+        aria-hidden="true"
+        className="grid size-8 place-items-center rounded-lg bg-primary text-sm font-extrabold text-primary-foreground"
+      >
+        C
+      </span>
+      {!compact && (
+        <span>
+          CatalogIQ <span className="text-primary">AI</span>
+        </span>
       )}
     </Link>
   );

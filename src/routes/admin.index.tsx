@@ -194,7 +194,7 @@ function AdminDashboard() {
                       title={`${days[i]}: ${n}`}
                     >
                       <div
-                        className="rounded-t-sm bg-foreground/85"
+                        className="rounded-t-sm bg-primary/85"
                         style={{
                           height: n === 0 ? "2px" : `${(n / maxDay) * 100}%`,
                           opacity: n === 0 ? 0.25 : 1,

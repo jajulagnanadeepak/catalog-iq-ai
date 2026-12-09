@@ -122,7 +122,7 @@ function BudgetPage() {
                     className={cn(
                       "flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
                       checked
-                        ? "border-foreground bg-secondary"
+                        ? "border-primary bg-secondary"
                         : "border-border hover:border-foreground/40",
                     )}
                   >
@@ -214,7 +214,7 @@ function BudgetPage() {
                       key={a.product.id}
                       className={cn(
                         "h-full border-r border-card last:border-r-0",
-                        i % 2 ? "bg-brand" : "bg-foreground",
+                        i % 2 ? "bg-brand" : "bg-primary",
                       )}
                       style={{ width: `${(a.amount / Math.max(1, result.budget)) * 100}%` }}
                       title={`${a.category}: ${formatPrice(a.amount)}`}
@@ -230,10 +230,7 @@ function BudgetPage() {
                     <li key={a.product.id} className="flex items-center justify-between py-2.5">
                       <span className="flex items-center gap-2.5">
                         <span
-                          className={cn(
-                            "size-2.5 rounded-full",
-                            i % 2 ? "bg-brand" : "bg-foreground",
-                          )}
+                          className={cn("size-2.5 rounded-full", i % 2 ? "bg-brand" : "bg-primary")}
                           aria-hidden="true"
                         />
                         {a.category}

@@ -97,7 +97,7 @@ function VisualSearchPage() {
               preview
                 ? "aspect-[4/5] border-transparent bg-secondary"
                 : "aspect-[4/5] border-border bg-card p-8",
-              dragging && "border-foreground bg-secondary",
+              dragging && "border-primary bg-secondary",
             )}
           >
             {preview ? (

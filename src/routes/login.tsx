@@ -57,11 +57,11 @@ function LoginPage() {
       }
       aside={
         <div className="max-w-md">
-          <p className="eyebrow !text-background/60">CatalogIQ AI</p>
+          <p className="eyebrow !text-primary-foreground/60">CatalogIQ AI</p>
           <p className="mt-4 font-display text-4xl leading-tight">
             Search the way you’d describe it to a friend.
           </p>
-          <p className="mt-4 text-sm leading-relaxed text-background/70">
+          <p className="mt-4 text-sm leading-relaxed text-primary-foreground/70">
             “A warm coat for rainy commutes under $300.” Semantic search, an AI stylist and a budget
             planner work across the whole store.
           </p>

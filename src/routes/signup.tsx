@@ -70,7 +70,7 @@ function SignupPage() {
       }
       aside={
         <div className="max-w-md">
-          <p className="eyebrow !text-background/60">Why an account</p>
+          <p className="eyebrow !text-primary-foreground/60">Why an account</p>
           <ul className="mt-6 space-y-4">
             {[
               "Order history for every demo order you place",
