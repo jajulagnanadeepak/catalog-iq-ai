@@ -24,8 +24,11 @@ class RecordingCursor:
         self.limit_value = None
         self.to_list_length = None
 
-    def sort(self, field, direction):
-        self.sort_args = (field, direction)
+    def sort(self, field, direction=None):
+        # The service passes a compound sort list; the primary key is what
+        # these tests pin.
+        self.sort_args = tuple(field[0]) if isinstance(field, list) else (field, direction)
+        self.sort_list = field if isinstance(field, list) else [(field, direction)]
         return self
 
     def skip(self, value):

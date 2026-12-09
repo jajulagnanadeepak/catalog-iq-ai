@@ -17,6 +17,8 @@ admin_router = APIRouter(prefix="/admin", tags=["Admin"])
 class CartLine(BaseModel):
     product_id: str = Field(min_length=1, max_length=128)
     quantity: int = Field(ge=0, le=MAX_QUANTITY)
+    size: Optional[str] = Field(default=None, min_length=1, max_length=20)
+    color: Optional[str] = Field(default=None, min_length=1, max_length=40)
 
 
 class CartBody(BaseModel):

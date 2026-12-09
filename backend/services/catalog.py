@@ -52,6 +52,12 @@ class CatalogItem(BaseModel):
     sizes: list[str] = Field(default_factory=list)
     tags: list[str] = Field(default_factory=list)
     in_stock: Optional[bool] = None
+    # Catalogue v2 (store products only; None/empty for reference articles).
+    images: list[str] = Field(default_factory=list)
+    gender: Optional[str] = None
+    sku: Optional[str] = None
+    specs: dict[str, str] = Field(default_factory=dict)
+    demo: bool = False
 
 
 class CatalogDataError(ValueError):
@@ -105,6 +111,12 @@ def from_store(doc: dict) -> CatalogItem:
         sizes=_strings(doc.get("sizes")),
         tags=_strings(doc.get("tags")),
         in_stock=doc.get("in_stock") if isinstance(doc.get("in_stock"), bool) else True,
+        product_type=_text(doc, "product_type"),
+        images=_strings(doc.get("images")) or ([_text(doc, "image")] if _text(doc, "image") else []),
+        gender=_text(doc, "gender"),
+        sku=_text(doc, "sku"),
+        specs={str(k): str(v) for k, v in (doc.get("specs") or {}).items()} if isinstance(doc.get("specs"), dict) else {},
+        demo=doc.get("demo") is True,
     )
 
 

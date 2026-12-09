@@ -13,8 +13,10 @@ import { AI_TOOLS, SHOP_CATEGORIES } from "@/components/layout/nav-config";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getApiErrorMessage } from "@/lib/api/errors";
-import { getProducts, getRecommendations, getSeasonal } from "@/lib/api/services";
-import type { Product } from "@/lib/api/types";
+import { getProductFacets, getProducts, getRecommendations, getSeasonal } from "@/lib/api/services";
+import type { Product, ProductQuery } from "@/lib/api/types";
+import { useRecentlyViewed } from "@/lib/recent";
+import { Newsletter } from "@/components/common/newsletter";
 import { currentSeason } from "@/lib/format";
 
 export const Route = createFileRoute("/")({
@@ -39,17 +41,19 @@ const HERO_QUERIES = [
 
 function Hero({ products }: { products: Product[] | undefined }) {
   const navigate = useNavigate();
-  const [a, b] = products ?? [];
+  const pick = (id: string) => products?.find((p) => p.id === id);
+  const a = pick("p-117") ?? products?.[0];
+  const b = pick("p-001") ?? products?.[1];
   return (
     <section className="container-page grid grid-cols-1 items-center gap-10 py-10 sm:py-14 lg:grid-cols-[1.05fr_1fr] lg:gap-16 lg:py-20">
       <div className="animate-rise">
         <p className="eyebrow">The {currentSeason().toLowerCase()} edit</p>
         <h1 className="mt-4 text-[2.6rem] leading-[1.05] sm:text-6xl lg:text-[4.25rem]">
-          A considered wardrobe, found by <span className="text-primary">describing it.</span>
+          Fashion you can find by <span className="text-primary">describing it.</span>
         </h1>
         <p className="mt-6 max-w-lg text-base leading-relaxed text-muted-foreground sm:text-lg">
-          Outerwear, knitwear, footwear and bags from independent makers. Tell us what you need in
-          your own words and we&apos;ll find it.
+          Men&apos;s and women&apos;s clothing, shoes, bags and accessories. Search in your own
+          words, upload a photo, or let the AI stylist build the look.
         </p>
         <SearchBar
           className="mt-8 max-w-xl"
@@ -127,8 +131,8 @@ function CategoryTiles({ products }: { products: Product[] | undefined }) {
   return (
     <section className="container-page py-12" aria-labelledby="categories-heading">
       <SectionHeader
-        eyebrow="Shop by category"
-        title="Find your footing"
+        eyebrow="Browse"
+        title="Shop by category"
         action={
           <Button asChild variant="ghost" size="sm">
             <Link to="/shop">
@@ -140,7 +144,7 @@ function CategoryTiles({ products }: { products: Product[] | undefined }) {
       <h2 id="categories-heading" className="sr-only">
         Categories
       </h2>
-      <ul className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-3 sm:gap-4 sm:overflow-visible sm:px-0 lg:grid-cols-6">
+      <ul className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-4 sm:gap-4 sm:overflow-visible sm:px-0 lg:grid-cols-7">
         {SHOP_CATEGORIES.map((c) => {
           const p = firstIn(c);
           return (
@@ -150,7 +154,7 @@ function CategoryTiles({ products }: { products: Product[] | undefined }) {
                 search={{ category: c }}
                 className="group block focus-visible:outline-none"
               >
-                <div className="aspect-[3/4] overflow-hidden rounded-md bg-secondary ring-ring ring-offset-2 group-focus-visible:ring-2">
+                <div className="aspect-[3/4] overflow-hidden rounded-xl bg-secondary ring-ring ring-offset-2 group-focus-visible:ring-2">
                   {products === undefined ? (
                     <Skeleton className="size-full rounded-none" />
                   ) : p ? (
@@ -317,10 +321,134 @@ function AccountBand() {
   );
 }
 
+function ProductRail({
+  eyebrow,
+  title,
+  description,
+  query,
+  link,
+}: {
+  eyebrow: string;
+  title: string;
+  description?: string;
+  query: ProductQuery;
+  link: { label: string; search: Record<string, unknown> };
+}) {
+  const data = useQuery({
+    queryKey: ["products", "rail", query],
+    queryFn: () => getProducts({ pageSize: 4, ...query }),
+  });
+  if (data.isSuccess && data.data.items.length === 0) return null;
+  return (
+    <section className="container-page py-12">
+      <SectionHeader
+        eyebrow={eyebrow}
+        title={title}
+        description={description}
+        action={
+          <Button asChild variant="ghost" size="sm">
+            <Link to="/shop" search={link.search as never}>
+              {link.label} <ArrowRight className="size-4" />
+            </Link>
+          </Button>
+        }
+      />
+      {data.isPending ? (
+        <ProductGridSkeleton count={4} />
+      ) : data.isError ? (
+        <ErrorState
+          title={`${title} couldn't be loaded`}
+          message={getApiErrorMessage(data.error, "Please try again.")}
+          onRetry={() => void data.refetch()}
+        />
+      ) : (
+        <ProductGrid>
+          {data.data.items.map((p) => (
+            <ProductCard key={p.id} product={p} />
+          ))}
+        </ProductGrid>
+      )}
+    </section>
+  );
+}
+
+function DealsBanner() {
+  return (
+    <section className="container-page py-6">
+      <div className="flex flex-col items-start justify-between gap-6 overflow-hidden rounded-2xl bg-gradient-to-r from-deep to-primary px-6 py-10 text-white sm:flex-row sm:items-center sm:px-12">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-white/70">
+            Special offers
+          </p>
+          <p className="mt-2 font-display text-3xl font-bold sm:text-4xl">
+            Selected styles reduced
+          </p>
+          <p className="mt-2 max-w-md text-sm text-white/80">
+            Every reduced price is the store&apos;s real current price against its usual price.
+          </p>
+        </div>
+        <Button asChild size="lg" className="bg-white text-deep hover:bg-white/90">
+          <Link to="/shop" search={{ onSale: true }}>
+            Shop deals <ArrowRight className="size-4" />
+          </Link>
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+function FeaturedBrands() {
+  const facets = useQuery({ queryKey: ["products", "facets"], queryFn: getProductFacets });
+  const brands = facets.data?.brands ?? [];
+  if (brands.length === 0) return null;
+  return (
+    <section className="container-page py-12" aria-labelledby="brands-heading">
+      <SectionHeader eyebrow="House brands" title="Featured brands" />
+      <h2 id="brands-heading" className="sr-only">
+        Brands
+      </h2>
+      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
+        {brands.map((b) => (
+          <li key={b.value}>
+            <Link
+              to="/shop"
+              search={{ brand: b.value }}
+              className="flex h-20 flex-col items-center justify-center rounded-xl border border-border bg-card text-center shadow-card transition hover:border-primary/50 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <span className="font-display text-sm font-bold">{b.value}</span>
+              <span className="mt-0.5 text-[11px] text-muted-foreground">
+                {b.count} {b.count === 1 ? "item" : "items"}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-3 text-xs text-muted-foreground">
+        Fictional house brands for this demo store.
+      </p>
+    </section>
+  );
+}
+
+function RecentlyViewed() {
+  const items = useRecentlyViewed();
+  if (items.length === 0) return null;
+  return (
+    <section className="container-page py-12">
+      <SectionHeader eyebrow="Pick up where you left off" title="Recently viewed" />
+      <ProductGrid>
+        {items.slice(0, 4).map((p) => (
+          <ProductCard key={p.id} product={p} />
+        ))}
+      </ProductGrid>
+    </section>
+  );
+}
+
 function HomePage() {
   const store = useQuery({
     queryKey: ["products", "home"],
-    queryFn: () => getProducts({ pageSize: 100, sort: "rating" }),
+    queryFn: () => getProducts({ pageSize: 100, sort: "popular" }),
   });
   const items = store.data?.items;
 
@@ -329,14 +457,28 @@ function HomePage() {
       <Hero products={items} />
       <CategoryTiles products={store.isError ? [] : items} />
 
+      <ProductRail
+        eyebrow="Just in"
+        title="New arrivals"
+        query={{ sort: "newest" }}
+        link={{ label: "Shop new", search: { sort: "newest" } }}
+      />
+      <DealsBanner />
+      <ProductRail
+        eyebrow="On sale"
+        title="Deals"
+        query={{ onSale: true, sort: "discount" }}
+        link={{ label: "All deals", search: { onSale: true } }}
+      />
+
       <section className="container-page py-12">
         <SectionHeader
-          eyebrow="Customer favourites"
-          title="Top rated"
-          description="Sorted by the average customer rating stored with each product."
+          eyebrow="Best sellers"
+          title="Most-rated pieces"
+          description="Ordered by the seeded demo rating count stored with each product (not real sales data)."
           action={
             <Button asChild variant="ghost" size="sm">
-              <Link to="/shop" search={{ sort: "rating" }}>
+              <Link to="/shop" search={{ sort: "popular" }}>
                 View all <ArrowRight className="size-4" />
               </Link>
             </Button>
@@ -361,9 +503,12 @@ function HomePage() {
         )}
       </section>
 
+      <FeaturedBrands />
       <ForYou />
+      <RecentlyViewed />
       <AiStudio />
       <SeasonalEdit />
+      <Newsletter />
       <AccountBand />
     </StoreLayout>
   );

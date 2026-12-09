@@ -106,3 +106,60 @@ describe("pagination window", () => {
     expect(pageWindow(6, 20)).toEqual([1, "gap", 5, 6, 7, "gap", 20]);
   });
 });
+
+describe("catalogue v2", () => {
+  it("requires a size before adding a multi-size product, then records it", async () => {
+    onApi("GET /products/p9", {
+      data: apiProduct("p9", {
+        sizes: ["S", "M"],
+        colors: ["Blue"],
+        images: ["https://img.test/p9.jpg", "https://img.test/p9b.jpg"],
+      }),
+    });
+    onApi("GET /products", { data: [] });
+    renderRoute("/product/p9");
+    await userEvent.click(await screen.findByRole("button", { name: /add to cart/i }));
+    expect(await screen.findByText("Choose a size.")).toBeInTheDocument();
+    expect(cartStore.getItems()).toEqual([]);
+    await userEvent.click(screen.getByRole("radio", { name: "M" }));
+    await userEvent.click(screen.getByRole("button", { name: /add to cart/i }));
+    expect(cartStore.getItems()[0]).toMatchObject({ size: "M", color: "Blue", quantity: 1 });
+    // Gallery thumbnails for every image.
+    expect(screen.getAllByRole("button", { name: /show image/i })).toHaveLength(2);
+  });
+
+  it("sends gender, brand and availability filters from the URL", async () => {
+    const params: Record<string, unknown>[] = [];
+    onApi("GET /products", ({ config }) => {
+      params.push(config.params as Record<string, unknown>);
+      return { data: { items: [], total: 0, page: 1, page_size: 12 } };
+    });
+    onApi("GET /products/facets", {
+      data: { brands: [{ value: "Kiln", count: 3 }], sizes: [], colors: [] },
+    });
+    renderRoute("/shop?gender=women&brand=Kiln&inStock=true");
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Kiln" }),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(params.at(-1)).toMatchObject({ gender: "women", brand: "Kiln", inStock: true }),
+    );
+  });
+
+  it("suggests products in the header search and opens one", async () => {
+    onApi("GET /products", { data: [] });
+    onApi("GET /recommend", { data: [] });
+    onApi("GET /products/suggest", {
+      data: {
+        products: [{ id: "p-117", name: "Red Corset Maxi Dress", brand: "Marlow", price: 210 }],
+        brands: ["Marlow"],
+        categories: [],
+      },
+    });
+    onApi("GET /products/p-117", { data: apiProduct("p-117", { name: "Red Corset Maxi Dress" }) });
+    const { router } = renderRoute("/");
+    await userEvent.type(await screen.findByRole("combobox"), "red");
+    await userEvent.click(await screen.findByRole("option", { name: /Red Corset Maxi Dress/ }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/product/p-117"));
+  });
+});

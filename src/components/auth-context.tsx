@@ -15,7 +15,7 @@ import {
 import { SESSION_EXPIRED_EVENT } from "@/lib/api/client";
 import { getServerCart, putServerCart } from "@/lib/api/commerce";
 import { getProduct } from "@/lib/api/services";
-import { cartStore } from "@/lib/store/cart-wishlist";
+import { cartStore, lineKey, toCartLine } from "@/lib/store/cart-wishlist";
 
 /**
  * WS-M: after login, combine the server cart (other devices) with the local
@@ -27,18 +27,16 @@ async function mergeServerCart(): Promise<void> {
     const server = await getServerCart();
     const local = cartStore.getItems();
     for (const line of server) {
-      const existing = local.find((i) => i.product.id === line.product_id);
+      const variant = { size: line.size, color: line.color };
+      const key = lineKey({ product: { id: line.product_id }, ...variant });
+      const existing = local.find((i) => lineKey(i) === key);
       if (existing) {
-        if (line.quantity > existing.quantity) {
-          cartStore.updateQuantity(line.product_id, line.quantity);
-        }
+        if (line.quantity > existing.quantity) cartStore.updateQuantity(key, line.quantity);
       } else {
-        cartStore.addItem(await getProduct(line.product_id), line.quantity);
+        cartStore.addItem(await getProduct(line.product_id), line.quantity, variant);
       }
     }
-    await putServerCart(
-      cartStore.getItems().map((i) => ({ product_id: i.product.id, quantity: i.quantity })),
-    );
+    await putServerCart(cartStore.getItems().map(toCartLine));
   } catch {
     // Offline or a product vanished: keep the local cart.
   }

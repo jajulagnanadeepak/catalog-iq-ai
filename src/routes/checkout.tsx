@@ -14,6 +14,7 @@ import { placeOrder } from "@/lib/api/commerce";
 import { getApiErrorMessage } from "@/lib/api/errors";
 import { getShoppingSessionId } from "@/lib/api/tracking";
 import { useCart } from "@/lib/store/cart-wishlist";
+import { toCartLine } from "@/lib/store/cart-wishlist";
 
 export const Route = createFileRoute("/checkout")({
   head: () => ({ meta: [{ title: "Checkout — CatalogIQ AI" }] }),
@@ -42,7 +43,7 @@ function CheckoutPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  const lines = items.map((i) => ({ product_id: i.product.id, quantity: i.quantity }));
+  const lines = items.map(toCartLine);
   const order = useMutation({
     mutationFn: () => placeOrder(lines, getShoppingSessionId()),
     onSuccess: (placed) => {

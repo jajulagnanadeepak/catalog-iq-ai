@@ -16,14 +16,13 @@ import {
 } from "@/components/ui/sheet";
 import { putServerCart } from "@/lib/api/commerce";
 import { useCart } from "@/lib/store/cart-wishlist";
+import { lineKey, toCartLine } from "@/lib/store/cart-wishlist";
 
 /** Keeps the server cart in step for signed-in users (best effort, debounced). */
 function useServerCartSync() {
   const { items } = useCart();
   const { isAuthenticated } = useAuth();
-  const linesKey = JSON.stringify(
-    items.map((i) => ({ product_id: i.product.id, quantity: i.quantity })),
-  );
+  const linesKey = JSON.stringify(items.map(toCartLine));
   const firstSync = useRef(true);
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -88,12 +87,12 @@ export function CartSheet() {
             <ul className="flex-1 divide-y divide-border overflow-y-auto px-6">
               {items.map((item) => (
                 <CartLine
-                  key={item.product.id}
+                  key={lineKey(item)}
                   item={item}
                   compact
                   onNavigate={close}
-                  onQuantity={(q) => updateQuantity(item.product.id, q)}
-                  onRemove={() => removeItem(item.product.id)}
+                  onQuantity={(q) => updateQuantity(lineKey(item), q)}
+                  onRemove={() => removeItem(lineKey(item))}
                 />
               ))}
             </ul>

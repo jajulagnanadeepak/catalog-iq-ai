@@ -6,12 +6,15 @@ import type {
   BudgetResult,
   CopilotPayload,
   CopilotReply,
+  FacetValue,
   Paginated,
   Product,
+  ProductFacets,
   ProductQuery,
   Recommendation,
   SearchPayload,
   SearchResult,
+  SearchSuggestions,
   SeasonalResult,
   StylistLook,
   StylistPayload,
@@ -130,6 +133,93 @@ export function mapApiProduct(entry: unknown): Product | null {
           ? raw["inStock"]
           : true,
     ...(raw["purchasable"] === false ? { purchasable: false } : {}),
+    ...optionalV2Fields(raw, image),
+  };
+}
+
+/** Catalogue v2 fields; only present when the backend sent them. */
+function optionalV2Fields(raw: Record<string, unknown>, image: string): Partial<Product> {
+  const out: Partial<Product> = {};
+  const images = Array.isArray(raw["images"])
+    ? (raw["images"] as unknown[]).filter((v): v is string => typeof v === "string" && v !== "")
+    : [];
+  if (images.length) out.images = images[0] === image || !image ? images : [image, ...images];
+  const gender = raw["gender"];
+  if (gender === "men" || gender === "women" || gender === "unisex") out.gender = gender;
+  const productType = getString(raw, ["product_type", "productType"]);
+  if (productType) out.productType = productType;
+  const sku = getString(raw, ["sku"]);
+  if (sku) out.sku = sku;
+  if (isRecord(raw["specs"])) {
+    const specs: Record<string, string> = {};
+    for (const [k, v] of Object.entries(raw["specs"])) if (typeof v === "string") specs[k] = v;
+    if (Object.keys(specs).length) out.specs = specs;
+  }
+  if (raw["demo"] === true) out.demo = true;
+  return out;
+}
+
+/** GET /products/facets: filter values with counts. */
+export async function getProductFacets(): Promise<ProductFacets> {
+  const { data } = await apiClient.get("/products/facets");
+  if (!isRecord(data)) throw new InvalidResponseError("Unexpected facets response.");
+  const list = (key: string): FacetValue[] =>
+    Array.isArray(data[key])
+      ? (data[key] as unknown[])
+          .filter(isRecord)
+          .flatMap((v) =>
+            typeof v["value"] === "string" && typeof v["count"] === "number"
+              ? [{ value: v["value"], count: v["count"] }]
+              : [],
+          )
+      : [];
+  const pr = isRecord(data["price_range"]) ? data["price_range"] : null;
+  return {
+    brands: list("brands"),
+    categories: list("categories"),
+    sizes: list("sizes"),
+    colors: list("colors"),
+    genders: list("genders"),
+    priceRange:
+      pr && typeof pr["min"] === "number" && typeof pr["max"] === "number"
+        ? { min: pr["min"], max: pr["max"] }
+        : null,
+    total: getNumber(data, ["total"]) ?? 0,
+  };
+}
+
+/** GET /products/suggest: autocomplete. */
+export async function getSearchSuggestions(
+  q: string,
+  signal?: AbortSignal,
+): Promise<SearchSuggestions> {
+  const { data } = await apiClient.get("/products/suggest", {
+    params: { q },
+    ...(signal ? { signal } : {}),
+  });
+  if (!isRecord(data)) return { products: [], brands: [], categories: [] };
+  const strings = (v: unknown) =>
+    Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  return {
+    products: Array.isArray(data["products"])
+      ? (data["products"] as unknown[]).filter(isRecord).flatMap((p) =>
+          typeof p["id"] === "string" && typeof p["name"] === "string"
+            ? [
+                {
+                  id: p["id"],
+                  name: p["name"],
+                  ...(typeof p["brand"] === "string" ? { brand: p["brand"] } : {}),
+                  ...(typeof p["category"] === "string" ? { category: p["category"] } : {}),
+                  ...(typeof p["image"] === "string" ? { image: p["image"] } : {}),
+                  ...(typeof p["price"] === "number" ? { price: p["price"] } : {}),
+                  ...(typeof p["currency"] === "string" ? { currency: p["currency"] } : {}),
+                },
+              ]
+            : [],
+        )
+      : [],
+    brands: strings(data["brands"]),
+    categories: strings(data["categories"]),
   };
 }
 

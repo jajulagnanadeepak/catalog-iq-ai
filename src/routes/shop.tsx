@@ -11,42 +11,73 @@ import { AppShell } from "@/components/layout/app-shell";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { getApiErrorMessage } from "@/lib/api/errors";
-import { getProducts } from "@/lib/api/services";
+import { getProductFacets, getProducts } from "@/lib/api/services";
 import type { ProductQuery } from "@/lib/api/types";
 
-const SORTS = ["relevance", "price-asc", "price-desc", "rating"] as const;
+const SORTS = [
+  "relevance",
+  "price-asc",
+  "price-desc",
+  "rating",
+  "newest",
+  "popular",
+  "discount",
+] as const;
 const PAGE_SIZE = 12;
 
-type ShopSearch = {
-  category?: string;
-  sort?: (typeof SORTS)[number];
-  minPrice?: number;
-  maxPrice?: number;
-  minRating?: number;
-  page?: number;
-};
+type ShopSearch = Omit<ProductQuery, "pageSize">;
 
 function num(v: unknown): number | undefined {
   const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN;
   return Number.isFinite(n) && n >= 0 ? n : undefined;
 }
 
+function text(v: unknown, max: number): string | undefined {
+  return typeof v === "string" && v.trim() ? v.trim().slice(0, max) : undefined;
+}
+
+const truthy = (v: unknown) => v === true || v === "true";
+
+export function parseShopSearch(s: Record<string, unknown>): ShopSearch {
+  const out: ShopSearch = {};
+  const category = text(s["category"], 60);
+  if (category) out.category = category;
+  const sort = SORTS.find((x) => x === s["sort"]);
+  if (sort) out.sort = sort;
+  const minPrice = num(s["minPrice"]);
+  const maxPrice = num(s["maxPrice"]);
+  const minRating = num(s["minRating"]);
+  const page = num(s["page"]);
+  if (minPrice != null) out.minPrice = minPrice;
+  if (maxPrice != null) out.maxPrice = maxPrice;
+  if (minRating != null && minRating <= 5) out.minRating = minRating;
+  if (page != null && page >= 1) out.page = Math.floor(page);
+  if (s["gender"] === "men" || s["gender"] === "women") out.gender = s["gender"];
+  if (s["department"] === "clothing") out.department = "clothing";
+  const q = text(s["q"], 100);
+  if (q) out.q = q;
+  const brand = text(s["brand"], 400);
+  if (brand) out.brand = brand;
+  const size = text(s["size"], 20);
+  if (size) out.size = size;
+  const color = text(s["color"], 40);
+  if (color) out.color = color;
+  if (truthy(s["inStock"])) out.inStock = true;
+  if (truthy(s["onSale"])) out.onSale = true;
+  return out;
+}
+
+function shopTitle(s: ShopSearch): string {
+  if (s.onSale) return "Deals";
+  const who = s.gender === "men" ? "Men's " : s.gender === "women" ? "Women's " : "";
+  if (s.category) return who ? `${who}${s.category.toLowerCase()}` : s.category;
+  if (s.department) return who ? `${who}clothing` : "Clothing";
+  if (s.brand && !s.brand.includes(",")) return s.brand;
+  return who ? `Shop ${who.replace("'s ", "")}` : "Shop all";
+}
+
 export const Route = createFileRoute("/shop")({
-  validateSearch: (s: Record<string, unknown>): ShopSearch => {
-    const out: ShopSearch = {};
-    if (typeof s["category"] === "string" && s["category"].trim()) out.category = s["category"];
-    const sort = SORTS.find((x) => x === s["sort"]);
-    if (sort) out.sort = sort;
-    const minPrice = num(s["minPrice"]);
-    const maxPrice = num(s["maxPrice"]);
-    const minRating = num(s["minRating"]);
-    const page = num(s["page"]);
-    if (minPrice != null) out.minPrice = minPrice;
-    if (maxPrice != null) out.maxPrice = maxPrice;
-    if (minRating != null && minRating <= 5) out.minRating = minRating;
-    if (page != null && page >= 1) out.page = Math.floor(page);
-    return out;
-  },
+  validateSearch: parseShopSearch,
   head: () => ({
     meta: [
       { title: "Shop all — CatalogIQ AI" },
@@ -70,21 +101,26 @@ function ShopPage() {
     placeholderData: keepPreviousData,
   });
 
+  const facets = useQuery({
+    queryKey: ["products", "facets"],
+    queryFn: getProductFacets,
+    staleTime: 5 * 60_000,
+  });
+
   const setQuery = (next: ProductQuery) => {
-    const s: ShopSearch = {};
-    if (next.category && next.category !== "All") s.category = next.category;
-    if (next.sort && next.sort !== "relevance") s.sort = next.sort;
-    if (next.minPrice != null) s.minPrice = next.minPrice;
-    if (next.maxPrice != null) s.maxPrice = next.maxPrice;
-    if (next.minRating) s.minRating = next.minRating;
-    if (next.page && next.page > 1) s.page = next.page;
+    const s = parseShopSearch({ ...next, pageSize: undefined } as Record<string, unknown>);
+    if (s.category === "All") delete s.category;
+    if (s.sort === "relevance") delete s.sort;
+    if (s.page === 1) delete s.page;
     void navigate({ search: s, resetScroll: false });
   };
   const reset = () => void navigate({ search: {} });
 
-  const title = search.category ?? "Shop all";
+  const title = shopTitle(search);
   const total = products.data?.total;
-  const filters = <Filters value={query} onChange={setQuery} onReset={reset} />;
+  const filters = (
+    <Filters value={query} onChange={setQuery} onReset={reset} facets={facets.data} />
+  );
 
   return (
     <AppShell
@@ -92,14 +128,14 @@ function ShopPage() {
       eyebrow="The store"
       breadcrumbs={[
         { label: "Home", to: "/" },
-        ...(search.category
-          ? [{ label: "Shop", to: "/shop" }, { label: search.category }]
+        ...(title !== "Shop all"
+          ? [{ label: "Shop", to: "/shop" }, { label: title }]
           : [{ label: "Shop" }]),
       ]}
       description={
-        search.category
-          ? `Everything in ${search.category.toLowerCase()} from the store catalogue.`
-          : "Every piece in the store catalogue, with real prices and stock."
+        search.onSale
+          ? "Products currently priced below their usual price."
+          : "Demo store catalogue with prices and stock from the CatalogIQ backend."
       }
     >
       <div className="grid grid-cols-1 gap-10 lg:grid-cols-[220px_1fr]">
