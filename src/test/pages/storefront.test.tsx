@@ -138,9 +138,7 @@ describe("catalogue v2", () => {
       data: { brands: [{ value: "Kiln", count: 3 }], sizes: [], colors: [] },
     });
     renderRoute("/shop?gender=women&brand=Kiln&inStock=true");
-    expect(
-      await screen.findByRole("heading", { level: 1, name: "Kiln" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Kiln" })).toBeInTheDocument();
     await waitFor(() =>
       expect(params.at(-1)).toMatchObject({ gender: "women", brand: "Kiln", inStock: true }),
     );
