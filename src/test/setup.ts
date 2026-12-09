@@ -1,7 +1,10 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterEach, beforeEach } from "vitest";
 import { onApi, resetApi } from "./api";
+
+// Whole-route renders can take more than 1s to settle under parallel workers.
+configure({ asyncUtilTimeout: 5000 });
 
 // jsdom gaps used by Radix/sonner/embla components.
 class ResizeObserverStub {

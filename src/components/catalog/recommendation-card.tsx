@@ -1,91 +1,57 @@
-import { Sparkles, Star } from "lucide-react";
 import { Link } from "@tanstack/react-router";
-import { Card } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
+import { Sparkles } from "lucide-react";
+
+import { Price } from "@/components/catalog/price";
+import { ProductImage } from "@/components/catalog/product-card";
 import type { Recommendation } from "@/lib/api/types";
 
 export function RecommendationCard({ recommendation }: { recommendation: Recommendation }) {
-  if (!recommendation || !recommendation.product) {
-    return null;
-  }
-
+  if (!recommendation?.product) return null;
   const { product, title, reason, ranking_score } = recommendation;
-  const currency = product.currency || "USD";
-  const formattedPrice =
-    Number.isFinite(product.price) && product.price > 0
-      ? new Intl.NumberFormat("en-US", {
-          style: "currency",
-          currency,
-        }).format(product.price)
-      : null;
-
-  const rating =
-    typeof product.rating === "number" && Number.isFinite(product.rating)
-      ? product.rating.toFixed(1)
-      : null;
   // Only the backend's own ranking score is shown; none is invented.
   const score =
     typeof ranking_score === "number" && Number.isFinite(ranking_score) ? ranking_score : null;
 
   return (
-    <Card className="flex gap-4 p-4 shadow-card transition-all hover:-translate-y-0.5 hover:shadow-elevated">
-      <Link
-        to="/product/$productId"
-        params={{ productId: product.id }}
-        className="size-20 shrink-0 overflow-hidden rounded-lg bg-muted"
-      >
-        <img
-          src={product.image}
-          alt={product.name}
-          loading="lazy"
-          className="size-full object-cover"
+    <article className="group relative flex gap-4 rounded-lg border border-border bg-card p-3 transition-colors hover:border-foreground/30">
+      <div className="h-28 w-22 shrink-0 overflow-hidden rounded-md bg-secondary">
+        <ProductImage
+          product={product}
+          className="transition-transform duration-500 group-hover:scale-105"
         />
-      </Link>
-
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5 text-xs font-medium text-primary">
-          <Sparkles className="size-3.5" />
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col py-1">
+        <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-brand">
+          <Sparkles className="size-3" aria-hidden="true" />
           {title}
-        </div>
-
-        <Link
-          to="/product/$productId"
-          params={{ productId: product.id }}
-          className="mt-1 block line-clamp-1 font-medium hover:underline"
-        >
-          {product.name}
-        </Link>
-
-        <p className="mt-1 text-xs text-muted-foreground">
-          {product.brand} · {product.category}
         </p>
-
-        <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{reason}</p>
-
-        <div className="mt-2 flex flex-wrap items-center gap-3">
-          {rating && (
-            <div className="flex items-center gap-1 text-sm">
-              <Star className="size-3.5 fill-current text-yellow-500" />
-              <span>{rating}</span>
-            </div>
-          )}
-
-          {formattedPrice && <span className="text-sm font-semibold">{formattedPrice}</span>}
-        </div>
-
-        {score !== null && (
-          <div className="mt-3 flex items-center gap-3">
-            <Progress
-              value={Math.max(0, Math.min(100, score * 100))}
-              className="h-1.5"
-              aria-label="Ranking score"
-            />
-            <span className="shrink-0 text-xs text-muted-foreground">
+        <h3 className="mt-1.5 line-clamp-1 text-sm">
+          <Link
+            to="/product/$productId"
+            params={{ productId: product.id }}
+            className="after:absolute after:inset-0 after:content-[''] hover:underline underline-offset-4 focus-visible:outline-none focus-visible:underline"
+          >
+            {product.name}
+          </Link>
+        </h3>
+        <p className="text-xs text-muted-foreground">
+          {[product.brand, product.category].filter(Boolean).join(" · ")}
+        </p>
+        <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+          {reason}
+        </p>
+        <div className="mt-auto flex items-center justify-between gap-3 pt-2">
+          <Price product={product} size="sm" />
+          {score !== null && (
+            <span
+              className="text-[11px] tabular-nums text-muted-foreground"
+              title="Backend ranking score (not a percentage)"
+            >
               Ranking score: {score.toFixed(2)}
             </span>
-          </div>
-        )}
+          )}
+        </div>
       </div>
-    </Card>
+    </article>
   );
 }

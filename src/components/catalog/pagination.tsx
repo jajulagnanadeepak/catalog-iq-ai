@@ -1,5 +1,7 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
+import { pageWindow } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export function Pagination({
@@ -17,9 +19,9 @@ export function Pagination({
   if (pages <= 1) return null;
 
   return (
-    <nav className="flex items-center justify-center gap-2 pt-8" aria-label="Pagination">
+    <nav className="flex items-center justify-center gap-1.5 pt-12" aria-label="Pagination">
       <Button
-        variant="outline"
+        variant="ghost"
         size="icon"
         disabled={page <= 1}
         onClick={() => onChange(page - 1)}
@@ -27,21 +29,27 @@ export function Pagination({
       >
         <ChevronLeft className="size-4" />
       </Button>
-
-      {Array.from({ length: pages }).map((_, i) => (
-        <Button
-          key={i}
-          variant={page === i + 1 ? "default" : "outline"}
-          size="icon"
-          className={cn("w-9", page === i + 1 && "shadow-elevated")}
-          onClick={() => onChange(i + 1)}
-        >
-          {i + 1}
-        </Button>
-      ))}
-
+      {pageWindow(page, pages).map((p, i) =>
+        p === "gap" ? (
+          <span key={`gap-${i}`} className="px-1 text-muted-foreground" aria-hidden="true">
+            …
+          </span>
+        ) : (
+          <Button
+            key={p}
+            variant={page === p ? "default" : "ghost"}
+            size="icon"
+            className={cn("tabular-nums")}
+            aria-current={page === p ? "page" : undefined}
+            aria-label={`Page ${p}`}
+            onClick={() => onChange(p)}
+          >
+            {p}
+          </Button>
+        ),
+      )}
       <Button
-        variant="outline"
+        variant="ghost"
         size="icon"
         disabled={page >= pages}
         onClick={() => onChange(page + 1)}

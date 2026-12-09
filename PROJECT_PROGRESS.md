@@ -5,7 +5,7 @@ Living status document. The prioritised backlog lives in
 done, what is in progress, results, decisions and risks. Historical detail for
 Phase 1 is in `PHASE1_PLAN.md` and `backend/eval/BASELINE.md`.
 
-**Last updated:** 2026-12-09 · **`main`:** `08f85c3` · **Tests:** 1,061 backend + 57 frontend passing; npm/pip audits clean
+**Last updated:** 2026-12-10 · **Tests:** 1,061 backend + 82 frontend passing; npm/pip audits clean
 
 ---
 
@@ -15,7 +15,7 @@ Phase 1 is in `PHASE1_PLAN.md` and `backend/eval/BASELINE.md`.
 |---|---|
 | Branch | `main` @ `07af73c` (Merge PR #59, WS-M), CI green |
 | Deployment | Not publicly deployed (owner-confirmed 2026-11-30) |
-| Current workstream | None: roadmap complete; full-app run and final audit done (PRs #61, #62) |
+| Current workstream | WS-N frontend redesign (`ui/complete-ecommerce-redesign`) |
 | Final report | `PROJECT_COMPLETION_REPORT.md` |
 
 ## 2. Verification results (2026-11-30, `main` @ `60e2824`)
@@ -161,6 +161,19 @@ Also: `typecheck` script added to `package.json` (E4-4). E4-3 (ruff) is deferred
 | WS-L | Documentation | ✅ PR #60 |
 | — | Full-app run fixes | ✅ PR #61 (startup index conflict, coat/Overcoat, currency words, stylist reason) |
 | — | npm advisories | ✅ PR #62 (12 → 0, incl. TanStack Start XSS) |
+| — | Dev SSR timeout fix | ✅ `2db376a` (Vite watcher ignores backend virtualenvs) |
+| WS-N | Complete e-commerce frontend redesign | 🔄 branch `ui/complete-ecommerce-redesign` (see §5a) |
+
+## 5a. WS-N frontend redesign (2026-12-10)
+
+Delivered: a new design system (warm neutral tokens, Fraunces + Inter, shared states and price components), a storefront (home, `/shop` with URL filters, search, product page), the account area (overview, orders, `/order/$orderId`, wishlist, profile and settings), `/cart`, a demo `/checkout` and confirmation page, redesigned AI tools, and a separate admin layout (`/admin`, `/admin/products`, `/admin/orders`, `/admin/customers`).
+
+Honest limitations (the backend has no support for these):
+- No users list, roles or account-status API for admins. `/admin/customers` is derived from orders, and the "Registered users" stat shows "Not available".
+- No product create, edit or delete API. Admins can edit stock only.
+- The wishlist lives in localStorage on one device. Size and colour are not recorded on order lines. There is one image per product, so the gallery has no thumbnails.
+- No brand or availability filter on the storefront, because `/products` doesn't support them.
+- Some seed product images don't match their product, for example p-001 "Mercer Wool Overcoat" shows a T-shirt. This is a catalogue data issue, not a frontend one.
 
 ## 5. Known issues
 

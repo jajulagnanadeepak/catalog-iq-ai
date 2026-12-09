@@ -1,35 +1,39 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { Leaf, RefreshCw } from "lucide-react";
-import { AppShell } from "@/components/layout/app-shell";
-import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { ProductCard } from "@/components/catalog/product-card";
+import { Leaf } from "lucide-react";
+
+import { ProductCard, ProductGrid } from "@/components/catalog/product-card";
 import { ProductGridSkeleton } from "@/components/catalog/skeletons";
+import { EmptyState, ErrorState } from "@/components/common/states";
+import { AppShell } from "@/components/layout/app-shell";
 import { getApiErrorMessage } from "@/lib/api/errors";
 import { getSeasonal } from "@/lib/api/services";
+import { SEASONS, currentSeason, type Season } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/seasonal")({
+  validateSearch: (s: Record<string, unknown>): { season?: Season } =>
+    SEASONS.includes(s["season"] as Season) ? { season: s["season"] as Season } : {},
   head: () => ({
     meta: [
-      { title: "Seasonal Recommendations — CatalogIQ AI" },
-      {
-        name: "description",
-        content:
-          "Seasonal picks chosen from the catalog by season-specific keywords and categories.",
-      },
-      { property: "og:title", content: "Seasonal Recommendations — CatalogIQ AI" },
-      { property: "og:description", content: "Season-aware collections from your catalog." },
+      { title: "Seasonal Edit — CatalogIQ AI" },
+      { name: "description", content: "Pieces chosen from the catalogue for each season." },
     ],
   }),
   component: SeasonalPage,
 });
 
-const SEASONS = ["Spring", "Summer", "Autumn", "Winter"];
+const SEASON_COPY: Record<Season, string> = {
+  Spring: "Light layers and transitional pieces.",
+  Summer: "Breathable fabrics and easy shapes.",
+  Autumn: "Texture, knitwear and the first coats.",
+  Winter: "Warmth first: outerwear, wool and sturdy boots.",
+};
 
 function SeasonalPage() {
-  const [season, setSeason] = useState("Autumn");
+  const { season: fromUrl } = Route.useSearch();
+  const season = fromUrl ?? currentSeason();
+  const navigate = useNavigate({ from: "/seasonal" });
   const data = useQuery({ queryKey: ["seasonal", season], queryFn: () => getSeasonal(season) });
 
   const headline = data.isPending
@@ -40,55 +44,66 @@ function SeasonalPage() {
 
   return (
     <AppShell
-      title="Seasonal Recommendations"
-      description="Seasonal picks from your product catalog"
+      title="Seasonal Edit"
+      eyebrow="AI studio"
+      description="Pieces matched to each season by season-specific keywords and categories."
     >
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2" aria-label="Choose a season" role="group">
         {SEASONS.map((s) => (
-          <Button
+          <button
             key={s}
-            variant={s === season ? "default" : "outline"}
-            size="sm"
-            onClick={() => setSeason(s)}
+            type="button"
+            aria-pressed={s === season}
+            onClick={() => void navigate({ search: { season: s }, resetScroll: false })}
+            className={cn(
+              "rounded-full border px-5 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1",
+              s === season
+                ? "border-foreground bg-foreground text-background"
+                : "border-border text-muted-foreground hover:border-foreground/40 hover:text-foreground",
+            )}
           >
             {s}
-          </Button>
+          </button>
         ))}
       </div>
 
-      <Card className="mt-6 flex-row items-start gap-3 p-5 shadow-card">
-        <Leaf className="mt-0.5 size-4 shrink-0 text-primary" />
-        <div>
-          <h2 className="text-sm font-semibold">{season} edit</h2>
-          <p className="text-sm text-muted-foreground">{headline}</p>
-        </div>
-      </Card>
-
-      <div className="mt-6">
-        {data.isPending ? (
-          <ProductGridSkeleton count={4} />
-        ) : data.isError ? (
-          <Card className="flex flex-col items-center gap-3 p-12 text-center shadow-card">
-            <p className="font-medium">Couldn&apos;t load {season.toLowerCase()} picks</p>
-            <p className="max-w-md text-sm text-muted-foreground">
-              {getApiErrorMessage(data.error, "Please try again in a moment.")}
+      <div className="mt-10 grid grid-cols-1 gap-10 lg:grid-cols-[1fr_2.6fr] lg:gap-14">
+        <div className="lg:sticky lg:top-32 lg:h-fit">
+          <p className="eyebrow">{season} edit</p>
+          <h2 className="mt-3 text-3xl sm:text-4xl">{SEASON_COPY[season]}</h2>
+          <p className="mt-4 text-sm leading-relaxed text-muted-foreground" aria-live="polite">
+            {headline}
+          </p>
+          {data.data && data.data.items.length > 0 && (
+            <p className="mt-6 text-xs text-muted-foreground">
+              {data.data.items.length} {data.data.items.length === 1 ? "piece" : "pieces"}
             </p>
-            <Button size="sm" variant="outline" onClick={() => void data.refetch()}>
-              <RefreshCw className="size-4" />
-              Retry
-            </Button>
-          </Card>
-        ) : data.data.items.length === 0 ? (
-          <Card className="p-12 text-center text-sm text-muted-foreground shadow-card">
-            No products in the catalog match {season.toLowerCase()} right now.
-          </Card>
-        ) : (
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {data.data.items.map((p) => (
-              <ProductCard key={p.id} product={p} />
-            ))}
-          </div>
-        )}
+          )}
+        </div>
+
+        <div className="min-w-0">
+          {data.isPending ? (
+            <ProductGridSkeleton count={6} className="xl:grid-cols-3" />
+          ) : data.isError ? (
+            <ErrorState
+              title={`Couldn't load ${season.toLowerCase()} picks`}
+              message={getApiErrorMessage(data.error, "Please try again in a moment.")}
+              onRetry={() => void data.refetch()}
+            />
+          ) : data.data.items.length === 0 ? (
+            <EmptyState
+              icon={Leaf}
+              title="Nothing for this season yet"
+              description={`No products in the catalog match ${season.toLowerCase()} right now.`}
+            />
+          ) : (
+            <ProductGrid dense>
+              {data.data.items.map((p) => (
+                <ProductCard key={p.id} product={p} />
+              ))}
+            </ProductGrid>
+          )}
+        </div>
       </div>
     </AppShell>
   );

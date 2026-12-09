@@ -1,143 +1,227 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { BarChart3, Package, RefreshCw } from "lucide-react";
-import { AppShell } from "@/components/layout/app-shell";
-import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { ArrowRight, Heart, Package, ShoppingBag } from "lucide-react";
+
+import { AccountLayout, OrderStatusBadge } from "@/components/account/account-layout";
+import { useAuth } from "@/components/auth-context";
 import { RecommendationCard } from "@/components/catalog/recommendation-card";
-import { ProductCard } from "@/components/catalog/product-card";
+import { ProductCard, ProductGrid } from "@/components/catalog/product-card";
 import { ListSkeleton, ProductGridSkeleton } from "@/components/catalog/skeletons";
+import { EmptyState, ErrorState, SectionHeader } from "@/components/common/states";
+import { Button } from "@/components/ui/button";
+import { formatMoney, getOrders } from "@/lib/api/commerce";
 import { getApiErrorMessage } from "@/lib/api/errors";
 import { getProducts, getRecommendations } from "@/lib/api/services";
+import { formatOrderDate } from "@/lib/format";
+import { useCart, useWishlist } from "@/lib/store/cart-wishlist";
 
 export const Route = createFileRoute("/dashboard")({
   head: () => ({
     meta: [
-      { title: "Dashboard — CatalogIQ AI" },
-      {
-        name: "description",
-        content: "Catalog overview, recommendations and top-rated products from the CatalogIQ API.",
-      },
-      { property: "og:title", content: "Dashboard — CatalogIQ AI" },
-      { property: "og:description", content: "Catalog overview and AI recommendations." },
+      { title: "Account overview — CatalogIQ AI" },
+      { name: "description", content: "Your orders, saved pieces and recommendations." },
     ],
   }),
   component: DashboardPage,
 });
 
-function SectionError({ message, onRetry }: { message: string; onRetry: () => void }) {
+function SummaryTile({
+  label,
+  value,
+  hint,
+  to,
+  icon: Icon,
+}: {
+  label: string;
+  value: string;
+  hint: string;
+  to: "/orders" | "/wishlist" | "/cart";
+  icon: typeof Package;
+}) {
   return (
-    <Card className="flex flex-col items-center gap-3 p-8 text-center shadow-card">
-      <p className="text-sm text-muted-foreground">{message}</p>
-      <Button size="sm" variant="outline" onClick={onRetry}>
-        <RefreshCw className="size-4" />
-        Retry
-      </Button>
-    </Card>
+    <Link
+      to={to}
+      className="group flex flex-col justify-between gap-6 rounded-lg border border-border bg-card p-5 transition-colors hover:border-foreground/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <div className="flex items-center justify-between">
+        <span className="eyebrow">{label}</span>
+        <Icon className="size-4 text-muted-foreground" aria-hidden="true" />
+      </div>
+      <div>
+        <p className="font-display text-3xl tabular-nums">{value}</p>
+        <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground group-hover:text-foreground">
+          {hint} <ArrowRight className="size-3" aria-hidden="true" />
+        </p>
+      </div>
+    </Link>
   );
 }
 
 function DashboardPage() {
+  const { user, isAuthenticated } = useAuth();
+  const wishlist = useWishlist();
+  const cart = useCart();
+  const orders = useQuery({ queryKey: ["orders"], queryFn: getOrders, enabled: isAuthenticated });
   const recs = useQuery({ queryKey: ["recommend", 4], queryFn: () => getRecommendations(4) });
   const products = useQuery({
     queryKey: ["products", "dashboard"],
     queryFn: () => getProducts({ pageSize: 4, sort: "rating" }),
   });
 
-  const productCount = products.isPending
-    ? "…"
-    : products.isError
-      ? "Unavailable"
-      : products.data.total.toLocaleString("en-US");
+  const firstName = user?.full_name?.split(" ")[0];
+  const orderCount = !isAuthenticated
+    ? "—"
+    : orders.isPending
+      ? "…"
+      : orders.isError
+        ? "—"
+        : String(orders.data.length);
 
   return (
-    <AppShell
-      title="Dashboard"
-      description="Catalog overview from the CatalogIQ API"
-      actions={
-        <Button asChild size="sm" className="hidden sm:inline-flex">
-          <Link to="/search">Open search</Link>
-        </Button>
+    <AccountLayout
+      title={firstName ? `Welcome back, ${firstName}` : "Account overview"}
+      description={
+        isAuthenticated
+          ? "Your orders, saved pieces and picks from the catalogue."
+          : "Log in to see your orders. Your bag and wishlist on this device are shown below."
       }
     >
-      <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-        <Card className="gap-2 p-5 shadow-card">
-          <div className="flex items-center justify-between">
-            <span className="text-xs text-muted-foreground">Products in the demo catalog</span>
-            <Package className="size-4 text-primary" aria-hidden="true" />
-          </div>
-          <p className="font-display text-2xl font-semibold">{productCount}</p>
-          <p className="text-xs text-muted-foreground">
-            Products with prices and images, used by product pages, recommendations, the stylist and
-            the budget optimizer.
-          </p>
-        </Card>
-
-        <Card className="flex-row items-start gap-3 p-5 shadow-card">
-          <BarChart3 className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <div>
-            <h2 className="text-sm font-semibold">Analytics not collected</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              CatalogIQ does not record query volume, conversions or revenue yet, so no traffic or
-              business metrics are shown here.
-            </p>
-          </div>
-        </Card>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <SummaryTile
+          label="Orders"
+          value={orderCount}
+          hint={isAuthenticated ? "View order history" : "Log in to view"}
+          to="/orders"
+          icon={Package}
+        />
+        <SummaryTile
+          label="Wishlist"
+          value={String(wishlist.count)}
+          hint="Saved on this device"
+          to="/wishlist"
+          icon={Heart}
+        />
+        <SummaryTile
+          label="In your bag"
+          value={String(cart.count)}
+          hint={cart.count > 0 ? "Review and check out" : "Bag is empty"}
+          to="/cart"
+          icon={ShoppingBag}
+        />
       </div>
 
-      <div className="mt-8">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-base font-semibold">AI recommendations</h2>
-          <Button asChild variant="ghost" size="sm">
-            <Link to="/seasonal">More</Link>
-          </Button>
-        </div>
+      {isAuthenticated && (
+        <section className="mt-12">
+          <SectionHeader
+            title="Recent orders"
+            action={
+              <Button asChild variant="ghost" size="sm">
+                <Link to="/orders">All orders</Link>
+              </Button>
+            }
+          />
+          {orders.isPending ? (
+            <ListSkeleton rows={2} />
+          ) : orders.isError ? (
+            <ErrorState
+              title="Orders could not be loaded"
+              message={getApiErrorMessage(orders.error, "Please try again.")}
+              onRetry={() => void orders.refetch()}
+            />
+          ) : orders.data.length === 0 ? (
+            <EmptyState
+              icon={Package}
+              title="No orders yet"
+              description="Your demo orders will appear here."
+            />
+          ) : (
+            <ul className="divide-y divide-border rounded-lg border border-border bg-card">
+              {orders.data.slice(0, 3).map((o) => (
+                <li key={o.id}>
+                  <Link
+                    to="/order/$orderId"
+                    params={{ orderId: o.id }}
+                    className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 hover:bg-secondary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                  >
+                    <span className="text-sm">
+                      <span className="font-mono text-xs">#{o.id.slice(-8).toUpperCase()}</span>
+                      <span className="ml-3 text-muted-foreground">
+                        {formatOrderDate(o.created_at)}
+                      </span>
+                    </span>
+                    <span className="flex items-center gap-4">
+                      <OrderStatusBadge status={o.status} demo={false} />
+                      <span className="text-sm tabular-nums">
+                        {formatMoney(o.total, o.currency)}
+                      </span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      <section className="mt-12">
+        <SectionHeader
+          title="Recommended for you"
+          description="Ranked by the recommendation service from your recent browsing in this session."
+        />
         {recs.isPending ? (
-          <ListSkeleton rows={4} />
+          <ListSkeleton rows={2} />
         ) : recs.isError ? (
-          <SectionError
+          <ErrorState
+            title="Recommendations unavailable"
             message={getApiErrorMessage(recs.error, "Recommendations could not be loaded.")}
             onRetry={() => void recs.refetch()}
           />
         ) : recs.data.length === 0 ? (
-          <Card className="p-8 text-center text-sm text-muted-foreground shadow-card">
-            No recommendations are available right now.
-          </Card>
+          <EmptyState
+            title="No recommendations yet"
+            description="Browse a few products and check back."
+          />
         ) : (
-          <div className="grid gap-3 lg:grid-cols-2">
+          <div className="grid gap-4 lg:grid-cols-2">
             {recs.data.map((r) => (
               <RecommendationCard key={r.id} recommendation={r} />
             ))}
           </div>
         )}
-      </div>
+      </section>
 
-      <div className="mt-8">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-base font-semibold">Top rated in catalog</h2>
-          <Button asChild variant="ghost" size="sm">
-            <Link to="/search">Browse catalog</Link>
-          </Button>
-        </div>
+      <section className="mt-12">
+        <SectionHeader
+          title="Top rated in the store"
+          description={
+            products.data
+              ? `From ${products.data.total.toLocaleString("en-US")} products in the store catalogue.`
+              : undefined
+          }
+          action={
+            <Button asChild variant="ghost" size="sm">
+              <Link to="/shop">Shop all</Link>
+            </Button>
+          }
+        />
         {products.isPending ? (
           <ProductGridSkeleton count={4} />
         ) : products.isError ? (
-          <SectionError
+          <ErrorState
+            title="Products unavailable"
             message={getApiErrorMessage(products.error, "Products could not be loaded.")}
             onRetry={() => void products.refetch()}
           />
         ) : products.data.items.length === 0 ? (
-          <Card className="p-8 text-center text-sm text-muted-foreground shadow-card">
-            The catalog has no products yet.
-          </Card>
+          <EmptyState title="The store has no products yet" />
         ) : (
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <ProductGrid>
             {products.data.items.map((p) => (
               <ProductCard key={p.id} product={p} />
             ))}
-          </div>
+          </ProductGrid>
         )}
-      </div>
-    </AppShell>
+      </section>
+    </AccountLayout>
   );
 }

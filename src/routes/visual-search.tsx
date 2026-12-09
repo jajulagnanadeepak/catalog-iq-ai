@@ -1,29 +1,26 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { Camera, Upload } from "lucide-react";
+import { Camera, ImagePlus, Info, RefreshCw, Upload } from "lucide-react";
 import { toast } from "sonner";
-import { AppShell } from "@/components/layout/app-shell";
-import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { ProductCard } from "@/components/catalog/product-card";
+
+import { ProductCard, ProductGrid } from "@/components/catalog/product-card";
 import { ProductGridSkeleton } from "@/components/catalog/skeletons";
+import { EmptyState, ErrorState, Notice } from "@/components/common/states";
+import { AppShell } from "@/components/layout/app-shell";
+import { Button } from "@/components/ui/button";
 import { getApiErrorMessage } from "@/lib/api/errors";
 import { postVisualSearch } from "@/lib/api/services";
+import { cn } from "@/lib/utils";
 
 const SEARCH_FAILED = "An error occurred while comparing your image with catalog items.";
+const MAX_BYTES = 8 * 1024 * 1024;
 
 export const Route = createFileRoute("/visual-search")({
   head: () => ({
     meta: [
       { title: "Visual Search — CatalogIQ AI" },
-      {
-        name: "description",
-        content: "Upload an image and find visually similar catalog products.",
-      },
-      { property: "og:title", content: "Visual Search — CatalogIQ AI" },
-      { property: "og:description", content: "Image-based product matching across your catalog." },
+      { name: "description", content: "Upload a photo and find visually similar products." },
     ],
   }),
   component: VisualSearchPage,
@@ -33,6 +30,8 @@ function VisualSearchPage() {
   const inputRef = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
 
   const search = useMutation({
     mutationFn: postVisualSearch,
@@ -47,133 +46,165 @@ function VisualSearchPage() {
 
   function handleFile(file?: File | null) {
     if (!file) return;
-
     if (!file.type.startsWith("image/")) {
-      toast.error("Please upload a valid image file (JPG, PNG, WebP).");
+      setFileError("Please upload a valid image file (JPG, PNG, WebP).");
       return;
     }
-
-    if (file.size > 8 * 1024 * 1024) {
-      toast.error("Image file size must be 8MB or smaller.");
+    if (file.size > MAX_BYTES) {
+      setFileError("Image file size must be 8MB or smaller.");
       return;
     }
-
+    setFileError(null);
     setSelectedFile(file);
     setPreview(URL.createObjectURL(file));
     search.mutate(file);
   }
 
-  const handleRetry = () => {
-    if (selectedFile) {
-      search.mutate(selectedFile);
-    }
-  };
+  const openPicker = () => inputRef.current?.click();
 
   return (
-    <AppShell title="Visual Search" description="Find catalog matches from any image">
-      <div className="grid gap-6 lg:grid-cols-[360px_1fr]">
-        <Card className="h-fit gap-4 p-6 shadow-card">
+    <AppShell
+      title="Visual Search"
+      eyebrow="AI studio"
+      description="Upload a photo of something you like and we'll find the closest pieces in the catalogue."
+    >
+      <div className="grid grid-cols-1 gap-10 lg:grid-cols-[380px_1fr] lg:gap-14">
+        <div className="space-y-4 lg:sticky lg:top-32 lg:h-fit">
           <div
             role="button"
             tabIndex={0}
-            onClick={() => inputRef.current?.click()}
-            onKeyDown={(e) => e.key === "Enter" && inputRef.current?.click()}
-            onDragOver={(e) => e.preventDefault()}
+            aria-label={preview ? "Replace the reference image" : "Upload a reference image"}
+            aria-describedby="upload-hint"
+            onClick={openPicker}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                openPicker();
+              }
+            }}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragging(true);
+            }}
+            onDragLeave={() => setDragging(false)}
             onDrop={(e) => {
               e.preventDefault();
+              setDragging(false);
               handleFile(e.dataTransfer.files?.[0]);
             }}
-            className="grid cursor-pointer place-items-center gap-3 rounded-xl border-2 border-dashed border-border p-10 text-center transition-colors hover:border-primary/60"
+            className={cn(
+              "relative grid cursor-pointer place-items-center overflow-hidden rounded-lg border-2 border-dashed text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+              preview
+                ? "aspect-[4/5] border-transparent bg-secondary"
+                : "aspect-[4/5] border-border bg-card p-8",
+              dragging && "border-foreground bg-secondary",
+            )}
           >
             {preview ? (
-              <img
-                src={preview}
-                alt="Uploaded reference"
-                className="max-h-56 w-full rounded-lg object-cover"
-              />
-            ) : (
               <>
-                <Upload className="size-7 text-muted-foreground" />
-                <p className="text-sm font-medium">Drop an image or click to upload</p>
-                <p className="text-xs text-muted-foreground">JPG, PNG, or WebP up to 8MB</p>
+                <img
+                  src={preview}
+                  alt="Uploaded reference"
+                  className="absolute inset-0 size-full object-cover"
+                />
+                <span className="absolute bottom-3 left-3 right-3 rounded-md bg-background/90 px-3 py-2 text-xs backdrop-blur">
+                  Click or drop to replace
+                </span>
               </>
+            ) : (
+              <div className="flex flex-col items-center gap-3">
+                <span className="grid size-14 place-items-center rounded-full bg-secondary">
+                  <Upload className="size-6 text-muted-foreground" aria-hidden="true" />
+                </span>
+                <p className="font-display text-xl">Drop an image here</p>
+                <p className="text-sm text-muted-foreground">or click to choose a file</p>
+              </div>
             )}
           </div>
+          <p id="upload-hint" className="text-xs text-muted-foreground">
+            JPG, PNG or WebP, up to 8MB. The image is only used for this search.
+          </p>
           <input
             ref={inputRef}
             type="file"
             accept="image/jpeg,image/png,image/webp"
-            className="hidden"
-            onChange={(e) => handleFile(e.target.files?.[0])}
+            className="sr-only"
+            tabIndex={-1}
+            aria-hidden="true"
+            onChange={(e) => {
+              handleFile(e.target.files?.[0]);
+              e.target.value = "";
+            }}
           />
-          <Button variant="outline" onClick={() => inputRef.current?.click()}>
-            <Camera className="size-4" /> Choose image
-          </Button>
-
-          {search.data && search.data.detected && search.data.detected.length > 0 && (
-            <div className="space-y-1.5 pt-2 border-t border-border/60">
-              <span className="text-xs font-medium text-muted-foreground">
-                Detected attributes:
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                {search.data.detected.map((d) => (
-                  <Badge key={d} variant="secondary">
-                    {d}
-                  </Badge>
-                ))}
-              </div>
-            </div>
+          {fileError && (
+            <p role="alert" className="text-sm text-destructive">
+              {fileError}
+            </p>
           )}
-        </Card>
-
-        <div>
-          <h2 className="mb-4 text-base font-semibold">Visual matches</h2>
-          {search.isPending ? (
-            <ProductGridSkeleton count={4} />
-          ) : search.isError ? (
-            <Card className="flex flex-col items-center gap-3 p-12 text-center shadow-card">
-              <Camera className="size-8 text-destructive" />
-              <div className="space-y-1">
-                <p className="font-semibold text-foreground">Failed to analyze image</p>
-                <p className="max-w-sm text-sm text-muted-foreground">
-                  {getApiErrorMessage(search.error, SEARCH_FAILED)}
-                </p>
-              </div>
-              <Button size="sm" variant="outline" onClick={handleRetry}>
-                Try again
+          <div className="flex gap-2">
+            <Button variant="outline" className="flex-1" onClick={openPicker}>
+              <ImagePlus className="size-4" /> {preview ? "Choose another" : "Choose image"}
+            </Button>
+            {selectedFile && (
+              <Button
+                variant="ghost"
+                onClick={() => search.mutate(selectedFile)}
+                disabled={search.isPending}
+              >
+                <RefreshCw className="size-4" /> Search again
               </Button>
-            </Card>
+            )}
+          </div>
+          <Notice icon={Info} className="text-xs">
+            Matches are ranked by CLIP image-embedding similarity computed on the server.
+          </Notice>
+        </div>
+
+        <div className="min-w-0" aria-live="polite">
+          <h2 className="mb-6 font-display text-2xl">Visual matches</h2>
+          {search.isPending ? (
+            <ProductGridSkeleton count={6} className="xl:grid-cols-3" />
+          ) : search.isError ? (
+            <ErrorState
+              icon={Camera}
+              title="Failed to analyze image"
+              message={getApiErrorMessage(search.error, SEARCH_FAILED)}
+              onRetry={selectedFile ? () => search.mutate(selectedFile) : undefined}
+              retryLabel="Try again"
+            />
           ) : search.data ? (
-            search.data.items && search.data.items.length > 0 ? (
-              <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-                {search.data.items.map((p) => (
-                  <ProductCard
-                    key={p.id}
-                    product={p}
-                    score={p.similarity}
-                    scoreLabel="Similarity"
-                    scoreDescription="CLIP image-embedding cosine similarity computed by the backend (higher is more similar; not a percentage)."
-                  />
-                ))}
-              </div>
+            search.data.items.length > 0 ? (
+              <>
+                {search.data.detected.length > 0 && (
+                  <p className="mb-4 text-sm text-muted-foreground">
+                    Detected: {search.data.detected.join(", ")}
+                  </p>
+                )}
+                <ProductGrid dense>
+                  {search.data.items.map((p) => (
+                    <ProductCard
+                      key={p.id}
+                      product={p}
+                      score={p.similarity}
+                      scoreLabel="Similarity"
+                      scoreDescription="CLIP image-embedding cosine similarity computed by the backend (higher is more similar; not a percentage)."
+                    />
+                  ))}
+                </ProductGrid>
+              </>
             ) : (
-              <Card className="flex flex-col items-center gap-2 p-16 text-center shadow-card">
-                <Camera className="size-8 text-muted-foreground" />
-                <p className="font-medium">No visual matches found</p>
-                <p className="max-w-sm text-sm text-muted-foreground">
-                  We couldn't find items similar to this image. Try an image with clearer focus or
-                  lighting.
-                </p>
-              </Card>
+              <EmptyState
+                icon={Camera}
+                title="No visual matches found"
+                description="We couldn't find items similar to this image. Try a photo with clearer focus or lighting."
+              />
             )
           ) : (
-            <Card className="flex flex-col items-center gap-2 p-16 text-center shadow-card">
-              <Camera className="size-8 text-muted-foreground" />
-              <p className="font-medium">No image analysed yet</p>
-              <p className="max-w-sm text-sm text-muted-foreground">
-                Upload a reference photo to find visually similar items in the catalog.
-              </p>
-            </Card>
+            <EmptyState
+              icon={Camera}
+              title="No image analysed yet"
+              description="Upload a reference photo to find visually similar items in the catalogue."
+            />
           )}
         </div>
       </div>

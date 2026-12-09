@@ -1,153 +1,113 @@
-import { useState, type ReactNode } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { LogIn, LogOut, Menu, Package, ShieldCheck, User, UserRound } from "lucide-react";
-import { CartSheet } from "@/components/cart/cart-sheet";
-import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Sidebar } from "@/components/layout/sidebar";
-import { ThemeToggle } from "@/components/layout/brand";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { useAuth, getUserInitials } from "@/components/auth-context";
+import type { ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
+import { ChevronRight } from "lucide-react";
 
+import { Footer } from "@/components/layout/footer";
+import { SiteHeader } from "@/components/layout/site-header";
+import { cn } from "@/lib/utils";
+
+export interface Crumb {
+  label: string;
+  /** Internal path; omit for the current page. */
+  to?: string;
+  search?: Record<string, string>;
+}
+
+export function Breadcrumbs({ items, className }: { items: Crumb[]; className?: string }) {
+  return (
+    <nav aria-label="Breadcrumb" className={className}>
+      <ol className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+        {items.map((c, i) => (
+          <li key={`${c.label}-${i}`} className="flex items-center gap-1.5">
+            {i > 0 && <ChevronRight className="size-3" aria-hidden="true" />}
+            {c.to ? (
+              <Link
+                to={c.to as "/"}
+                search={c.search as never}
+                className="hover:text-foreground hover:underline underline-offset-4"
+              >
+                {c.label}
+              </Link>
+            ) : (
+              <span aria-current="page" className="text-foreground">
+                {c.label}
+              </span>
+            )}
+          </li>
+        ))}
+      </ol>
+    </nav>
+  );
+}
+
+/** Storefront frame: announcement bar, header, page heading, content, footer. */
+export function StoreLayout({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex min-h-screen flex-col bg-background">
+      <a
+        href="#main"
+        className="sr-only z-50 rounded-md bg-foreground px-3 py-2 text-sm text-background focus:not-sr-only focus:fixed focus:left-3 focus:top-3"
+      >
+        Skip to content
+      </a>
+      <SiteHeader />
+      <main id="main" className="flex-1">
+        {children}
+      </main>
+      <Footer />
+    </div>
+  );
+}
+
+/**
+ * Standard page: storefront frame plus a page heading. Pages pass a title,
+ * optional description, actions and breadcrumbs.
+ */
 export function AppShell({
   title,
   description,
   actions,
+  eyebrow,
+  breadcrumbs,
+  hideTitle = false,
+  contentClassName,
   children,
 }: {
   title: string;
-  description?: string | undefined;
+  description?: ReactNode | undefined;
   actions?: ReactNode | undefined;
+  eyebrow?: string | undefined;
+  breadcrumbs?: Crumb[] | undefined;
+  /** Keep the h1 for screen readers but hide it visually (page renders its own). */
+  hideTitle?: boolean | undefined;
+  contentClassName?: string | undefined;
   children: ReactNode;
 }) {
-  const [collapsed, setCollapsed] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const { user, isAuthenticated, logout } = useAuth();
-  const navigate = useNavigate();
-
-  const handleLogout = () => {
-    logout();
-    toast.success("Signed out successfully");
-    navigate({ to: "/login" });
-  };
-
-  const initials = getUserInitials(user);
-
   return (
-    <div className="flex min-h-screen w-full bg-background">
-      <div className="sticky top-0 hidden h-screen lg:block">
-        <Sidebar collapsed={collapsed} onToggle={() => setCollapsed((c) => !c)} />
-      </div>
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-40 flex h-16 items-center gap-3 border-b border-border/60 bg-background/80 px-4 backdrop-blur-xl sm:px-6">
-          <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-            <SheetTrigger asChild>
-              <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open menu">
-                <Menu className="size-5" />
-              </Button>
-            </SheetTrigger>
-            <SheetContent side="left" className="w-64 p-0">
-              <SheetTitle className="sr-only">Navigation</SheetTitle>
-              <Sidebar onNavigate={() => setMobileOpen(false)} />
-            </SheetContent>
-          </Sheet>
-
-          <div className="min-w-0 flex-1">
-            <h1 className="truncate text-base font-semibold sm:text-lg">{title}</h1>
+    <StoreLayout>
+      <div className="container-page pt-6 sm:pt-8">
+        {breadcrumbs && breadcrumbs.length > 0 && (
+          <Breadcrumbs items={breadcrumbs} className="mb-5" />
+        )}
+        <div
+          className={cn(
+            "flex flex-wrap items-end justify-between gap-4 border-b border-border pb-6",
+            hideTitle && "sr-only",
+          )}
+        >
+          <div className="min-w-0 max-w-3xl">
+            {eyebrow && <p className="eyebrow mb-2">{eyebrow}</p>}
+            <h1 className="text-3xl text-foreground sm:text-4xl">{title}</h1>
             {description && (
-              <p className="hidden truncate text-xs text-muted-foreground sm:block">
+              <p className="mt-2 text-sm leading-relaxed text-muted-foreground sm:text-[15px]">
                 {description}
               </p>
             )}
           </div>
-
-          <div className="flex items-center gap-2">
-            {actions}
-            <CartSheet />
-            <ThemeToggle />
-
-            {isAuthenticated ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon" className="size-8 rounded-full p-0">
-                    <Avatar className="size-8 cursor-pointer ring-1 ring-border">
-                      <AvatarFallback className="bg-primary text-xs font-semibold text-primary-foreground">
-                        {initials}
-                      </AvatarFallback>
-                    </Avatar>
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-56 shadow-elevated">
-                  <DropdownMenuLabel className="font-normal">
-                    <div className="flex flex-col space-y-1">
-                      <p className="text-sm font-medium leading-none truncate">
-                        {user?.full_name || "CatalogIQ User"}
-                      </p>
-                      <p className="text-xs leading-none text-muted-foreground truncate">
-                        {user?.email}
-                      </p>
-                    </div>
-                  </DropdownMenuLabel>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem asChild>
-                    <Link to="/profile" className="flex items-center gap-2 cursor-pointer">
-                      <User className="size-4" />
-                      <span>Profile</span>
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <Link to="/dashboard" className="flex items-center gap-2 cursor-pointer">
-                      <UserRound className="size-4" />
-                      <span>Dashboard</span>
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <Link to="/orders" className="flex items-center gap-2 cursor-pointer">
-                      <Package className="size-4" />
-                      <span>Orders</span>
-                    </Link>
-                  </DropdownMenuItem>
-                  {user?.role === "admin" && (
-                    <DropdownMenuItem asChild>
-                      <Link to="/admin" className="flex items-center gap-2 cursor-pointer">
-                        <ShieldCheck className="size-4" />
-                        <span>Admin</span>
-                      </Link>
-                    </DropdownMenuItem>
-                  )}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    onClick={handleLogout}
-                    className="cursor-pointer text-destructive focus:text-destructive"
-                  >
-                    <LogOut className="size-4 mr-2" />
-                    <span>Log out</span>
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            ) : (
-              <Button asChild variant="outline" size="sm" className="h-8 gap-1.5 px-3 text-xs">
-                <Link to="/login">
-                  <LogIn className="size-3.5" />
-                  <span>Log in</span>
-                </Link>
-              </Button>
-            )}
-          </div>
-        </header>
-
-        <main className="flex-1 animate-rise px-4 py-6 sm:px-6 lg:px-8">{children}</main>
+          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+        </div>
       </div>
-    </div>
+      <div className={cn("container-page animate-rise py-8", contentClassName)}>{children}</div>
+    </StoreLayout>
   );
 }

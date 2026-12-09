@@ -76,7 +76,7 @@ describe("signup", () => {
     const { router } = renderRoute("/signup");
 
     await userEvent.type(await screen.findByLabelText("Full name"), "Ada");
-    await userEvent.type(screen.getByLabelText("Work email"), "ada@example.com");
+    await userEvent.type(screen.getByLabelText("Email"), "ada@example.com");
     await userEvent.type(screen.getByLabelText("Password"), "Secret123!");
     await userEvent.click(screen.getByRole("button", { name: /create|sign up/i }));
 
@@ -90,7 +90,7 @@ describe("signup", () => {
     });
     renderRoute("/signup");
     await userEvent.type(await screen.findByLabelText("Full name"), "Ada");
-    await userEvent.type(screen.getByLabelText("Work email"), "ada@example.com");
+    await userEvent.type(screen.getByLabelText("Email"), "ada@example.com");
     await userEvent.type(screen.getByLabelText("Password"), "Secret123!");
     await userEvent.click(screen.getByRole("button", { name: /create|sign up/i }));
     expect(await screen.findByText("A user with this email already exists.")).toBeInTheDocument();

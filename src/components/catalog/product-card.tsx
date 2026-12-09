@@ -1,12 +1,11 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Heart, ImageOff, Star } from "lucide-react";
+import { Check, Heart, ImageOff, ShoppingBag, Star } from "lucide-react";
 import { toast } from "sonner";
-import { cn } from "@/lib/utils";
 
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Price } from "@/components/catalog/price";
+import { hasRealPrice } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import type { Product } from "@/lib/api/types";
 import { trackShoppingEvent } from "@/lib/api/tracking";
 import { useCart, useWishlist } from "@/lib/store/cart-wishlist";
@@ -19,6 +18,47 @@ interface ProductCardProps {
   scoreLabel?: string | undefined;
   /** Tooltip explaining how the score was computed. */
   scoreDescription?: string | undefined;
+  /** Optional caption above the card, e.g. a budget allocation. */
+  eyebrow?: string | undefined;
+  className?: string | undefined;
+}
+
+export function ProductImage({
+  product,
+  className,
+  sizes,
+}: {
+  product: Pick<Product, "image" | "name">;
+  className?: string;
+  sizes?: string;
+}) {
+  const [failed, setFailed] = useState(false);
+  if (!product.image?.trim() || failed) {
+    return (
+      <div
+        className={cn(
+          "flex size-full flex-col items-center justify-center gap-2 bg-secondary text-muted-foreground",
+          className,
+        )}
+        role="img"
+        aria-label={`${product.name}: image unavailable`}
+      >
+        <ImageOff className="size-6 stroke-[1.25]" aria-hidden="true" />
+        <span className="text-[11px] font-medium">Image unavailable</span>
+      </div>
+    );
+  }
+  return (
+    <img
+      src={product.image}
+      alt={product.name}
+      loading="lazy"
+      decoding="async"
+      sizes={sizes}
+      onError={() => setFailed(true)}
+      className={cn("size-full object-cover object-center", className)}
+    />
+  );
 }
 
 export function ProductCard({
@@ -26,42 +66,39 @@ export function ProductCard({
   score,
   scoreLabel = "Score",
   scoreDescription,
+  eyebrow,
+  className,
 }: ProductCardProps) {
   const { isWishlisted: checkWishlist, toggle: toggleWishlist } = useWishlist();
   const { addItem: addToCart } = useCart();
   const isWishlisted = checkWishlist(product.id);
   const [justAdded, setJustAdded] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  const isReference = product.purchasable === false;
+  const canBuy = !isReference && product.inStock && hasRealPrice(product);
 
   const handleAddToCart = () => {
     if (!product.inStock) {
       toast.error("This product is currently out of stock.");
       return;
     }
-
-    if (!Number.isFinite(product.price) || product.price <= 0) {
+    if (!hasRealPrice(product)) {
       toast.error("Price is unavailable for this product.");
       return;
     }
-
     addToCart(product, 1);
-
-    void trackShoppingEvent("cart", {
-      id: product.id,
-      category: product.category,
-    });
-
+    void trackShoppingEvent("cart", { id: product.id, category: product.category });
     setJustAdded(true);
-    setTimeout(() => setJustAdded(false), 1600);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setJustAdded(false), 1600);
     toast.success(`${product.name} added to cart.`);
   };
 
   const handleWishlist = () => {
     const result = toggleWishlist(product);
-    void trackShoppingEvent("wishlist", {
-      id: product.id,
-      category: product.category,
-    });
-
+    void trackShoppingEvent("wishlist", { id: product.id, category: product.category });
     toast.success(
       result.isWishlisted
         ? `${product.name} added to your wishlist.`
@@ -69,163 +106,128 @@ export function ProductCard({
     );
   };
 
-  const formattedPrice =
-    Number.isFinite(product.price) && product.price > 0
-      ? new Intl.NumberFormat("en-US", {
-          style: "currency",
-          currency: product.currency || "USD",
-        }).format(product.price)
-      : null;
-
   return (
-    <Card className="group relative flex h-full flex-col overflow-hidden rounded-xl border border-border/80 bg-card p-0 shadow-card transition-all duration-300 hover:-translate-y-1 hover:border-primary/30 hover:shadow-elevated">
-      <Link
-        to="/product/$productId"
-        params={{ productId: product.id }}
-        onClick={() => {
-          void trackShoppingEvent("view", {
-            id: product.id,
-            category: product.category,
-          });
-        }}
-        className="relative block aspect-[4/3] w-full overflow-hidden bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        {product.image?.trim() ? (
-          <img
-            src={product.image}
-            alt={product.name}
-            loading="lazy"
-            onError={(event) => {
-              event.currentTarget.style.display = "none";
-            }}
-            className="size-full object-cover object-center transition-transform duration-500 will-change-transform group-hover:scale-[1.04]"
+    <article className={cn("group relative flex h-full flex-col", className)}>
+      {eyebrow && <p className="eyebrow mb-2">{eyebrow}</p>}
+      <div className="relative overflow-hidden rounded-md bg-secondary">
+        <div className="aspect-[4/5] w-full">
+          <ProductImage
+            product={product}
+            sizes="(min-width: 1024px) 25vw, 50vw"
+            className="transition-transform duration-700 ease-out group-hover:scale-[1.03]"
           />
-        ) : (
-          <div
-            className="flex size-full flex-col items-center justify-center gap-2 text-muted-foreground"
-            aria-label="Product image unavailable"
-          >
-            <ImageOff className="size-8 stroke-[1.5]" />
-            <span className="text-xs font-medium">Image unavailable</span>
-          </div>
-        )}
+        </div>
 
-        {score != null && Number.isFinite(score) && (
-          <Badge
-            title={scoreDescription}
-            className="absolute left-2.5 top-2.5 border-0 bg-primary/90 text-primary-foreground shadow-sm backdrop-blur-sm text-xs font-medium px-2 py-0.5"
-          >
-            {scoreLabel} {score.toFixed(2)}
-          </Badge>
-        )}
-
-        {!product.inStock && (
-          <Badge
-            variant="secondary"
-            className="absolute bottom-2.5 left-2.5 bg-background/90 text-muted-foreground backdrop-blur-sm text-xs font-medium"
-          >
-            Out of stock
-          </Badge>
-        )}
-      </Link>
-
-      <div className="flex flex-1 flex-col gap-2.5 p-4">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <span className="font-medium tracking-tight text-foreground/80">
-                {product.brand || "CatalogIQ"}
-              </span>
-              <span>·</span>
-              <span>{product.category}</span>
-            </div>
-
-            <h3 className="mt-1 line-clamp-2 text-sm font-semibold tracking-tight text-foreground transition-colors group-hover:text-primary">
-              <Link
-                to="/product/$productId"
-                params={{ productId: product.id }}
-                className="focus-visible:underline focus-visible:outline-none"
+        <div className="pointer-events-none absolute inset-x-2.5 top-2.5 z-10 flex items-start justify-between gap-2">
+          <div className="flex flex-col items-start gap-1.5">
+            {score != null && Number.isFinite(score) && (
+              <span
+                title={scoreDescription}
+                className="rounded-sm bg-background/90 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-foreground backdrop-blur"
               >
-                {product.name}
-              </Link>
-            </h3>
-          </div>
-
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className={cn(
-              "size-8 shrink-0 rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
-              isWishlisted && "text-rose-500 hover:text-rose-600 fill-rose-500",
+                {scoreLabel} {score.toFixed(2)}
+              </span>
             )}
+            {!isReference && !product.inStock && (
+              <span className="rounded-sm bg-foreground px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-background">
+                Out of stock
+              </span>
+            )}
+            {isReference && (
+              <span className="rounded-sm bg-background/90 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground backdrop-blur">
+                Reference
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            aria-pressed={isWishlisted}
             aria-label={
               isWishlisted
                 ? `Remove ${product.name} from wishlist`
                 : `Add ${product.name} to wishlist`
             }
             onClick={handleWishlist}
+            className="pointer-events-auto grid size-9 place-items-center rounded-full bg-background/90 text-foreground backdrop-blur transition hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <Heart className={cn("size-4", isWishlisted && "fill-rose-500 text-rose-500")} />
-          </Button>
+            <Heart
+              className={cn("size-4", isWishlisted && "fill-brand text-brand")}
+              aria-hidden="true"
+            />
+          </button>
         </div>
 
-        {product.tags && product.tags.length > 0 && (
-          <div className="flex flex-wrap gap-1">
-            {product.tags.slice(0, 2).map((t) => (
-              <span
-                key={t}
-                className="rounded-md bg-muted/60 px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
-              >
-                {t}
-              </span>
-            ))}
-          </div>
-        )}
-
-        {product.rating > 0 && (
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Star className="size-3.5 fill-amber-400 text-amber-400" />
-            <span className="font-medium text-foreground">{product.rating}</span>
-            {product.reviews > 0 && <span>({product.reviews.toLocaleString()})</span>}
-          </div>
-        )}
-
-        <div className="mt-auto flex items-center justify-between gap-3 border-t border-border/50 pt-3">
-          <div className="flex min-w-0 items-baseline gap-2">
-            {formattedPrice ? (
-              <span className="font-display text-base font-semibold text-foreground">
-                {formattedPrice}
-              </span>
-            ) : (
-              <span className="text-xs text-muted-foreground">Price unavailable</span>
-            )}
-
-            {product.originalPrice != null &&
-              Number.isFinite(product.originalPrice) &&
-              product.originalPrice > 0 &&
-              formattedPrice && (
-                <span className="text-xs text-muted-foreground line-through">
-                  {new Intl.NumberFormat("en-US", {
-                    style: "currency",
-                    currency: product.currency || "USD",
-                  }).format(product.originalPrice)}
-                </span>
+        {canBuy && (
+          <div className="absolute inset-x-2.5 bottom-2.5 z-10 translate-y-1 opacity-0 transition duration-300 group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:translate-y-0 group-focus-within:opacity-100 [@media(hover:none)]:translate-y-0 [@media(hover:none)]:opacity-100">
+            <button
+              type="button"
+              onClick={handleAddToCart}
+              aria-label={`Add ${product.name} to bag`}
+              className="flex h-10 w-full items-center justify-center gap-2 rounded-md bg-background/95 text-xs font-semibold uppercase tracking-wider text-foreground shadow-sm backdrop-blur transition hover:bg-foreground hover:text-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {justAdded ? (
+                <>
+                  <Check className="size-4" aria-hidden="true" /> Added
+                </>
+              ) : (
+                <>
+                  <ShoppingBag className="size-4" aria-hidden="true" /> Add to bag
+                </>
               )}
+            </button>
           </div>
+        )}
+      </div>
 
-          <Button
-            type="button"
-            size="sm"
-            variant={justAdded ? "secondary" : "default"}
-            disabled={!product.inStock || !Number.isFinite(product.price) || product.price <= 0}
-            onClick={handleAddToCart}
-            className="h-8 rounded-lg px-3 text-xs font-medium"
+      <div className="flex flex-1 flex-col gap-1 pt-3">
+        <p className="truncate text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+          {product.brand || product.category}
+        </p>
+        <h3 className="line-clamp-2 text-sm leading-snug text-foreground">
+          <Link
+            to="/product/$productId"
+            params={{ productId: product.id }}
+            onClick={() => {
+              void trackShoppingEvent("view", { id: product.id, category: product.category });
+            }}
+            className="after:absolute after:inset-0 after:content-[''] hover:underline hover:underline-offset-4 focus-visible:underline focus-visible:outline-none"
           >
-            {justAdded ? "Added" : "Add to bag"}
-          </Button>
+            {product.name}
+          </Link>
+        </h3>
+        <div className="mt-auto flex items-center justify-between gap-2 pt-1">
+          <Price product={product} size="sm" />
+          {!isReference && product.rating > 0 && (
+            <span className="flex items-center gap-1 text-xs text-muted-foreground">
+              <Star className="size-3 fill-foreground text-foreground" aria-hidden="true" />
+              <span className="sr-only">Rated </span>
+              {product.rating.toFixed(1)}
+            </span>
+          )}
         </div>
       </div>
-    </Card>
+    </article>
+  );
+}
+
+export function ProductGrid({
+  children,
+  className,
+  dense = false,
+}: {
+  children: React.ReactNode;
+  className?: string;
+  dense?: boolean;
+}) {
+  return (
+    <div
+      className={cn(
+        "grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-x-5",
+        dense ? "md:grid-cols-3" : "md:grid-cols-3 xl:grid-cols-4",
+        className,
+      )}
+    >
+      {children}
+    </div>
   );
 }

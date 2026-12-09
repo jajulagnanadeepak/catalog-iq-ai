@@ -164,9 +164,8 @@ describe("dashboard", () => {
     renderRoute("/dashboard");
     expect(await screen.findByText("Product r1")).toBeInTheDocument();
     expect(await screen.findByText("Product t1")).toBeInTheDocument();
-    expect(screen.getByText("1,234")).toBeInTheDocument();
-    // Honest data: analytics are not faked.
-    expect(screen.getByText("Analytics not collected")).toBeInTheDocument();
+    // The real catalogue total from the API, not an invented figure.
+    expect(screen.getByText(/From 1,234 products/)).toBeInTheDocument();
   });
 
   it("shows per-section errors with retry", async () => {
@@ -185,7 +184,7 @@ describe("landing and navigation", () => {
     onApi("GET /recommend", { data: [] });
     renderRoute("/");
     expect((await screen.findAllByRole("link", { name: /log in/i })).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole("link", { name: /start free/i }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: /create account/i }).length).toBeGreaterThan(0);
   });
 
   it("navigates between feature pages from the sidebar", async () => {
