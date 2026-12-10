@@ -127,3 +127,34 @@ def test_limit_and_item_shape(api):
         assert "_id" not in item
         assert item["id"] in {"a", "b", "c"}
         assert (item["currency"], item["inStock"], item["originalPrice"]) == ("USD", True, None)
+
+
+# Regression (2026-12-11 live audit): a short-sleeve summer resort shirt
+# ranked in the winter top 5 because winter only penalised swimwear.
+def test_winter_ranks_summer_items_below_winter_items():
+    from routes.seasonal import seasonal_score
+
+    resort = {"name": "Hibiscus Print Camp Shirt", "category": "Tops", "rating": 4.9,
+              "tags": ["shirt", "short sleeve", "summer", "resort"], "description": "Camp collar shirt."}
+    flannel = {"name": "Plaid Flannel Shirt", "category": "Tops", "rating": 4.0,
+               "tags": ["flannel", "autumn", "winter"], "description": "Brushed cotton flannel."}
+    plain_tee = {"name": "Plain Tee", "category": "Tops", "rating": 4.0, "tags": [], "description": "Cotton tee."}
+    assert seasonal_score(resort, "winter") < seasonal_score(plain_tee, "winter") < seasonal_score(flannel, "winter")
+
+
+def test_down_is_matched_as_a_word_not_inside_button_down():
+    from routes.seasonal import seasonal_score
+
+    oxford = {"name": "Button-Down Oxford", "category": "Tops", "tags": [], "description": "Oxford shirt."}
+    puffer = {"name": "Down Jacket", "category": "Outerwear", "tags": [], "description": "Insulated."}
+    plain = {"name": "Oxford", "category": "Tops", "tags": [], "description": "Oxford shirt."}
+    assert seasonal_score(oxford, "winter") == seasonal_score(plain, "winter")
+    assert seasonal_score(puffer, "winter") > seasonal_score(plain, "winter")
+
+
+def test_swim_still_matches_swimwear_in_summer():
+    from routes.seasonal import seasonal_score
+
+    trunks = {"name": "Swimwear Trunks", "category": "Shorts", "tags": [], "description": "Quick-dry."}
+    plain = {"name": "Trunks", "category": "Shorts", "tags": [], "description": "Quick-dry."}
+    assert seasonal_score(trunks, "summer") > seasonal_score(plain, "summer")

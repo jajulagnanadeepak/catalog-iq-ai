@@ -74,3 +74,8 @@ backend/hm_product_ids.pkl
 
 # Admin-uploaded product images (WS-P5)
 backend/uploads/
+
+# Playwright
+/test-results/
+/playwright-report/
+/blob-report/

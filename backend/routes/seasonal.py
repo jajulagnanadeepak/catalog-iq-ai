@@ -1,3 +1,4 @@
+import re
 
 from fastapi import APIRouter, Depends, Query
 from motor.motor_asyncio import AsyncIOMotorDatabase
@@ -48,6 +49,24 @@ SEASON_RULES = {
 
 
 
+# Items explicitly made for hot weather never belong in a winter edit.
+WARM_WEATHER_TERMS = (
+    "swim shorts", "swimwear", "bikini", "summer", "short sleeve", "short-sleeve",
+    "resort", "beach", "sandal", "tank top", "vacation",
+)
+
+
+# Terms that are also parts of unrelated words ("button-down", "breakdown")
+# must match as whole words; the rest match as substrings ("swim" -> "swimwear").
+WHOLE_WORD_TERMS = {"down"}
+
+
+def _has_word(text: str, word: str) -> bool:
+    if word in WHOLE_WORD_TERMS:
+        return re.search(rf"(?<![\w-]){re.escape(word)}(?![\w-])", text) is not None
+    return word in text
+
+
 def seasonal_score(product: dict, season: str) -> float:
     rules = SEASON_RULES[season]
 
@@ -66,9 +85,10 @@ def seasonal_score(product: dict, season: str) -> float:
     ]).lower()
 
     # General seasonal relevance
+    words_text = searchable_text
     score = sum(
         2 for keyword in rules["keywords"]
-        if keyword in searchable_text
+        if _has_word(words_text, keyword)
     )
 
     # Give stronger signals to products specifically suited
@@ -97,16 +117,12 @@ def seasonal_score(product: dict, season: str) -> float:
     score += sum(
         weight
         for term, weight in seasonal_terms[season].items()
-        if term in searchable_text
+        if _has_word(words_text, term)
     )
 
     # Category relevance
     if category in rules["categories"]:
         score += 3
-
-    # Penalize clearly off-season items.
-
-# Penalize clearly off-season items.
 
     # Penalize clearly off-season items.
     if season == "summer" and any(
@@ -126,9 +142,9 @@ def seasonal_score(product: dict, season: str) -> float:
 
     if season == "winter" and any(
         term in searchable_text
-        for term in ("swim shorts", "swimwear", "bikini")
+        for term in WARM_WEATHER_TERMS
     ):
-        score -= 10
+        score -= 15
 
     # Ratings should break ties, not dominate seasonal relevance.
     score += float((product.get("rating") or 0)) * 0.25
