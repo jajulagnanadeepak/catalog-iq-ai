@@ -400,9 +400,10 @@ Original scope: server-side cart and orders, inventory, checkout without real pa
 
 ### WS-P — Production commerce transformation (2026-12-10)
 - P1 theme ✅ (#65) · P2 catalogue v2 ✅ (#66) · P3 account ✅ (#67)
-- P4 payments & orders (Razorpay test mode, server pricing, coupons, lifecycle, refunds) — in review
-- P5 admin: product CRUD, image upload, user list/roles/suspend, review moderation, audit-log viewer, dashboard metrics endpoint — next
-- P6 hardening: E2E browser tests, security audit, performance, deployment docs, PROJECT_COMPLETION_REPORT.md
+- P4 payments & orders (Razorpay test mode, server pricing, coupons, lifecycle, refunds) ✅ (#68)
+- AI audit fixes (copilot 500 on unrated products, honest small-talk / out-of-catalogue / weak-match answers) ✅ (#69)
+- P5 admin: product CRUD + archive, image upload, users/roles/suspend, audit-log viewer, live metrics ✅ (#70). Review moderation deferred: there is no review-submission feature, so nothing to moderate (seeded ratings are labelled demo).
+- P6 open: browser E2E suite (Playwright not installed), server-persisted wishlist (localStorage today), email notifications (no provider configured), real Razorpay run (needs test keys)
 
 ## 7. Cross-cutting gap summaries
 
