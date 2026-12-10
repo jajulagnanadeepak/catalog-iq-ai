@@ -61,7 +61,7 @@ def score_product(product: dict, payload: StylistPayload) -> int:
         " ".join(product.get("colors", [])),
     ]).lower()
 
-    score = int(float(product.get("rating", 0)) * 2)
+    score = int(float((product.get("rating") or 0)) * 2)
     occasion = payload.occasion.lower()
     style = payload.style.lower()
 
@@ -187,7 +187,7 @@ def no_outfit_summary(candidates: dict, categories: list[str]) -> str:
 def product_score(product: dict, payload: StylistPayload) -> tuple:
     return (
         score_product(product, payload) + category_bonus(product, payload),
-        float(product.get("rating", 0)),
+        float((product.get("rating") or 0)),
     )
 
 

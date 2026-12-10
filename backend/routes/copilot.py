@@ -50,5 +50,7 @@ async def chat(request: ChatRequest):
         "intent": result.get("intent"),
         "session_intent": result.get("session_intent"),
         "tool": result.get("tool"),
+        "low_confidence": result.get("low_confidence", False),
+        "out_of_catalog": result.get("out_of_catalog", False),
         "recommendations": result["recommendations"]
     }

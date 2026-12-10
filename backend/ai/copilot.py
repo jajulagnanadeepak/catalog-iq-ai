@@ -1,3 +1,5 @@
+from services.catalog_scope import classify as classify_scope
+from services.relevance import COPILOT_HELP, is_small_talk, is_weak
 from ai.intent_detector import IntentDetector
 from ai.recommendation_engine import RecommendationEngine
 from search import semantic_search
@@ -141,6 +143,30 @@ class ShoppingCopilot:
         # 4. SEMANTIC / OCCASION SEARCH
         # -----------------------------------------------------
 
+        # Small talk and out-of-catalogue requests get an honest answer
+        # instead of the nearest (irrelevant) products.
+        if is_small_talk(message):
+            return {
+                "response": COPILOT_HELP,
+                "intent": intent,
+                "session_intent": session_intent,
+                "tool": "none",
+                "recommendations": [],
+            }
+        scope = classify_scope(message)
+        if scope.out_of_catalog:
+            return {
+                "response": (
+                    "That isn't something this store sells. I can help with clothing, "
+                    "footwear, bags and accessories."
+                ),
+                "intent": intent,
+                "session_intent": session_intent,
+                "tool": "none",
+                "out_of_catalog": True,
+                "recommendations": [],
+            }
+
         candidates = await semantic_search(
             message,
             top_k=100
@@ -161,7 +187,17 @@ class ShoppingCopilot:
         # 5. RESPONSE
         # -----------------------------------------------------
 
-        if intent_name == "occasion_search":
+        weak = is_weak(products)
+
+        if weak:
+
+            response = (
+                "I couldn't find a strong match. These are the closest products, "
+                "but they may not be what you want. Try adding a product type, "
+                "colour or occasion."
+            )
+
+        elif intent_name == "occasion_search":
 
             response = (
                 f"I found {len(products)} products "
@@ -180,5 +216,6 @@ class ShoppingCopilot:
             "intent": intent,
             "session_intent": session_intent,
             "tool": tool,
+            "low_confidence": weak,
             "recommendations": products
         }

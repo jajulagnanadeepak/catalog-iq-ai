@@ -70,8 +70,9 @@ def stub_search(monkeypatch):
 async def test_route_uses_v1_by_default_and_response_is_unchanged(stub_search, monkeypatch):
     monkeypatch.setattr(route.settings, "search_rerank_version", "v1")
     resp = await route.search_products(route.SearchRequest(query="black dress", top_k=5))
+    # "low_confidence" (2026-12-10) is the only addition to the v1 shape.
     assert set(resp) == {"success", "intent", "session_intent", "retrieved_candidates",
-                         "count", "products"}
+                         "count", "products", "low_confidence"}
     assert "rerank_version" not in resp
     expected = SemanticReranker().rerank("black dress", CANDIDATES, limit=5)
     assert [p["article_id"] for p in resp["products"]] == [p["article_id"] for p in expected]

@@ -1,3 +1,4 @@
+from services.relevance import is_weak
 from fastapi import APIRouter, Depends
 
 from core.rate_limit import SEARCH_PER_IP, per_ip
@@ -103,6 +104,7 @@ async def search_products(request: SearchRequest):
                 "count": 0,
                 "products": [],
                 "rerank_version": active_reranker().version,
+                "low_confidence": False,
                 "out_of_catalog": True,
                 "ooc_reason": scope.reason,
             }
@@ -172,6 +174,8 @@ async def search_products(request: SearchRequest):
         "retrieved_candidates": len(candidates),
         "count": len(products),
         "products": products,
+        # Weak matches are flagged, not hidden (see services/relevance.py).
+        "low_confidence": is_weak(products),
     }
 
     # Additive, v2 only: lets clients and the eval confirm the version.

@@ -290,7 +290,8 @@ def test_response_shape_fallbacks_and_top_k(env):
     }
     assert item["brand"] == "Unknown brand"
     assert item["category"] == "Uncategorized"
-    assert (item["currency"], item["rating"], item["reviews"]) == ("USD", 0, 0)
+    # A product without ratings stays unrated (None), never an invented 0.
+    assert (item["currency"], item["rating"], item["reviews"]) == ("USD", None, None)
     assert (item["colors"], item["sizes"], item["tags"]) == ([], [], [])
     assert item["inStock"] is True
     assert isinstance(item["id"], str)

@@ -66,7 +66,7 @@ async def optimize_budget(
 
     def rank_key(product):
         price = price_of(product)
-        rating = float(product.get("rating", 0))
+        rating = float((product.get("rating") or 0))
 
         if priority == "value":
             return (price, -rating)
