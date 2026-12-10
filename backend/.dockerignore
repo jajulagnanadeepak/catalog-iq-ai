@@ -14,3 +14,4 @@ eval/reports/
 *.pkl
 *.npy
 *.backup
+uploads/

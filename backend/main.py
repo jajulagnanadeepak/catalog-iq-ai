@@ -127,8 +127,11 @@ def create_app() -> FastAPI:
     app.include_router(admin.router, prefix=PREFIX)
     # Admin-uploaded product images (re-encoded WebP with server-chosen
     # names). For multi-instance deployments use object storage instead.
-    admin.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-    app.mount(f"{PREFIX}/uploads/products", StaticFiles(directory=admin.UPLOAD_DIR), name="product-uploads")
+    try:
+        admin.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        logger.warning("Upload directory %s is not writable; image uploads will fail.", admin.UPLOAD_DIR)
+    app.mount(f"{PREFIX}/uploads/products", StaticFiles(directory=admin.UPLOAD_DIR, check_dir=False), name="product-uploads")
 
     # Semantic Search Router
     app.include_router(semantic_search.router, prefix=PREFIX)

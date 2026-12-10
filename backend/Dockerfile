@@ -22,7 +22,8 @@ RUN pip install "setuptools>=84.1" \
 
 RUN useradd --create-home --uid 10001 app \
  && mkdir -p /models \
- && chown app:app /models
+ && mkdir -p /app/uploads/products \
+ && chown app:app /models /app/uploads /app/uploads/products
 COPY --chown=app:app . .
 
 USER app
