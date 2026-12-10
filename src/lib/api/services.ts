@@ -481,6 +481,8 @@ export async function postSearch(payload: SearchPayload): Promise<SearchResult> 
     pageSize,
     total,
     interpretation: "Semantic search results ranked by relevance to your query.",
+    lowConfidence: data["low_confidence"] === true,
+    outOfCatalog: data["out_of_catalog"] === true,
     matches: pageItems.flatMap(({ product, score }) =>
       score === undefined ? [] : [{ productId: product.id, score }],
     ),

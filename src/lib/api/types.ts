@@ -90,6 +90,10 @@ export interface SearchPayload extends ProductQuery {
 
 export interface SearchResult extends Paginated<Product> {
   interpretation: string;
+  /** The best match scored low: results are shown but labelled as weak. */
+  lowConfidence?: boolean;
+  /** The query asks for something this store doesn't sell. */
+  outOfCatalog?: boolean;
   /** Backend relevance scores, only for results the backend scored. */
   matches: { productId: string; score: number }[];
 }

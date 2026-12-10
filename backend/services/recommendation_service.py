@@ -528,6 +528,11 @@ class RecommendationService:
             "looking", "i", "me", "my", "in", "on", "at", "to",
             "please", "find", "show", "recommend", "recommendation",
             "products",
+            # Generic shopping words describe no attribute; requiring them to
+            # appear in product metadata made "office wear" return nothing.
+            "wear", "wears", "clothes", "clothing", "outfit", "outfits",
+            "item", "items", "piece", "pieces", "something", "stuff",
+            "some", "good", "nice", "best", "new",
         }
 
         return {

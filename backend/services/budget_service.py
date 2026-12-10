@@ -176,13 +176,15 @@ class BudgetService:
 
         ranked = []
 
+        # "or 1": unrated products have reviews=None; avoid dividing by zero
+        # when no candidate has any reviews.
         max_reviews = max(
             (
-                product.get("reviews", 0)
+                (product.get("reviews") or 0)
                 for product in products
             ),
             default=1,
-        )
+        ) or 1
 
         for product in products:
 
@@ -212,11 +214,11 @@ class BudgetService:
             )
 
             rating_score = (
-                float(product.get("rating", 0)) / 5.0
+                float((product.get("rating") or 0)) / 5.0
             )
 
             popularity_score = (
-                float(product.get("reviews", 0))
+                float((product.get("reviews") or 0))
                 / max_reviews
             )
 

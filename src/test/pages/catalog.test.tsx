@@ -25,6 +25,23 @@ describe("semantic search", () => {
     });
   });
 
+  it("labels weak matches instead of presenting them as good results", async () => {
+    const reply = searchReply(["a"]);
+    onApi("POST /semantic-search", { data: { ...reply.data, low_confidence: true } });
+    renderRoute("/search?q=asdf");
+    expect(await screen.findByText("Product a")).toBeInTheDocument();
+    expect(screen.getByText(/None of these is a strong match/)).toBeInTheDocument();
+  });
+
+  it("explains out-of-catalogue searches", async () => {
+    onApi("POST /semantic-search", {
+      data: { success: true, count: 0, products: [], out_of_catalog: true, low_confidence: false },
+    });
+    renderRoute("/search?q=laptop%20charger");
+    expect(await screen.findByText("We don't sell that")).toBeInTheDocument();
+    expect(screen.queryByText(/None of these is a strong match/)).not.toBeInTheDocument();
+  });
+
   it("runs a new search from the search bar", async () => {
     onApi("POST /semantic-search", ({ data }) =>
       searchReply((data as { query: string }).query === "linen shirt" ? ["linen"] : ["x"]),

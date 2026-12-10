@@ -1,14 +1,14 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { SearchX, SlidersHorizontal, Sparkles } from "lucide-react";
+import { Info, SearchX, SlidersHorizontal, Sparkles } from "lucide-react";
 
 import { ActiveFilterChips, Filters, SortSelect } from "@/components/catalog/filters";
 import { Pagination } from "@/components/catalog/pagination";
 import { ProductCard, ProductGrid } from "@/components/catalog/product-card";
 import { SearchBar } from "@/components/catalog/search-bar";
 import { ProductGridSkeleton } from "@/components/catalog/skeletons";
-import { EmptyState, ErrorState } from "@/components/common/states";
+import { EmptyState, ErrorState, Notice } from "@/components/common/states";
 import { AppShell } from "@/components/layout/app-shell";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -115,6 +115,12 @@ function SearchPage() {
               <span>{results.data.interpretation}</span>
             </p>
           )}
+          {results.data?.lowConfidence && (
+            <Notice icon={Info} className="mt-4 max-w-3xl">
+              None of these is a strong match for &ldquo;{query}&rdquo;. They&apos;re the closest
+              items we found. Try adding a product type, colour or occasion.
+            </Notice>
+          )}
 
           <div className="mt-10 grid grid-cols-1 gap-10 lg:grid-cols-[220px_1fr]">
             <aside className="hidden lg:block">{filterPanel}</aside>
@@ -185,8 +191,12 @@ function SearchPage() {
                 ) : (
                   <EmptyState
                     icon={SearchX}
-                    title="No matches found"
-                    description="Try a different search or loosen the filters."
+                    title={results.data?.outOfCatalog ? "We don't sell that" : "No matches found"}
+                    description={
+                      results.data?.outOfCatalog
+                        ? "This store carries clothing, footwear, bags and accessories. Try searching for one of those."
+                        : "Try a different search or loosen the filters."
+                    }
                   />
                 )}
               </div>

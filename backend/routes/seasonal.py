@@ -131,7 +131,7 @@ def seasonal_score(product: dict, season: str) -> float:
         score -= 10
 
     # Ratings should break ties, not dominate seasonal relevance.
-    score += float(product.get("rating", 0)) * 0.25
+    score += float((product.get("rating") or 0)) * 0.25
 
     return score
 
@@ -163,7 +163,7 @@ async def get_seasonal_recommendations(
         products,
         key=lambda product: (
             seasonal_score(product, normalized_season),
-            float(product.get("rating", 0)),
+            float((product.get("rating") or 0)),
         ),
         reverse=True,
     )
