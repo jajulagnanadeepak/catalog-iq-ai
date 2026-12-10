@@ -1,12 +1,13 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { Info, Search } from "lucide-react";
+import { Archive, ArchiveRestore, Info, Pencil, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 
-import { useAdminInventory, useStoreCatalogue } from "@/components/admin/admin-data";
+import { ProductEditor } from "@/components/admin/product-editor";
+import { archiveProduct, getAdminProducts, type AdminProduct } from "@/lib/api/admin";
 import { AdminPage } from "@/components/admin/admin-shell";
-import { formatPrice, hasRealPrice } from "@/lib/format";
+import { formatPrice } from "@/lib/format";
 import { ProductImage } from "@/components/catalog/product-card";
 import { EmptyState, ErrorState, Notice } from "@/components/common/states";
 import { Button } from "@/components/ui/button";
@@ -21,15 +22,12 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { setAdminInventory, type InventoryRow } from "@/lib/api/commerce";
 import { getApiErrorMessage } from "@/lib/api/errors";
-import type { Product } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/admin/products")({
   head: () => ({ meta: [{ title: "Products & stock — CatalogIQ Admin" }] }),
   component: AdminProducts,
 });
-
-type Availability = "all" | "in" | "out" | "tracked";
 
 function StockEditor({ row }: { row: InventoryRow }) {
   const queryClient = useQueryClient();
@@ -76,29 +74,35 @@ function StockEditor({ row }: { row: InventoryRow }) {
 }
 
 function AdminProducts() {
-  const inventory = useAdminInventory();
-  const catalogue = useStoreCatalogue();
+  const qc = useQueryClient();
   const [q, setQ] = useState("");
   const [category, setCategory] = useState("all");
-  const [availability, setAvailability] = useState<Availability>("all");
-
-  const byId = useMemo(
-    () => new Map<string, Product>((catalogue.data?.items ?? []).map((p) => [p.id, p])),
-    [catalogue.data],
-  );
+  const [status, setStatus] = useState<"active" | "archived" | "all">("active");
+  const [editing, setEditing] = useState<AdminProduct | "new" | null>(null);
+  const products = useQuery({
+    queryKey: ["admin", "products", status],
+    queryFn: () => getAdminProducts(undefined, status),
+  });
   const categories = useMemo(
-    () => [...new Set((catalogue.data?.items ?? []).map((p) => p.category))].sort(),
-    [catalogue.data],
+    () => [...new Set((products.data ?? []).map((p) => p.category))].sort(),
+    [products.data],
   );
+  const archive = useMutation({
+    mutationFn: ({ id, archived }: { id: string; archived: boolean }) =>
+      archiveProduct(id, archived),
+    onSuccess: (p) => {
+      toast.success(
+        p.archived ? `${p.name} archived and hidden from the store.` : `${p.name} restored.`,
+      );
+      void qc.invalidateQueries({ queryKey: ["admin", "products"] });
+    },
+    onError: (err) => toast.error(getApiErrorMessage(err, "The product could not be updated.")),
+  });
 
-  const rows = (inventory.data ?? []).filter((r) => {
-    const p = byId.get(r.product_id);
-    const text = `${r.name ?? ""} ${p?.brand ?? ""} ${r.product_id}`.toLowerCase();
+  const rows = (products.data ?? []).filter((p) => {
+    const text = `${p.name} ${p.brand} ${p.id} ${p.sku ?? ""}`.toLowerCase();
     if (q.trim() && !text.includes(q.trim().toLowerCase())) return false;
-    if (category !== "all" && p?.category !== category) return false;
-    if (availability === "in" && !r.in_stock) return false;
-    if (availability === "out" && r.in_stock) return false;
-    if (availability === "tracked" && r.quantity === null) return false;
+    if (category !== "all" && p.category !== category) return false;
     return true;
   });
 
@@ -106,11 +110,16 @@ function AdminProducts() {
     <AdminPage
       title="Products & stock"
       crumbs={[{ label: "Products" }]}
-      description="Store products and their tracked stock. Checkout decrements tracked stock."
+      description="Create, edit and archive store products, upload images and set tracked stock."
+      actions={
+        <Button onClick={() => setEditing("new")}>
+          <Plus className="size-4" /> New product
+        </Button>
+      }
     >
       <Notice icon={Info} className="mb-6">
-        Products are managed in the catalogue data, not here: the API supports updating stock but
-        not creating or editing products. A blank stock value means stock isn&apos;t tracked.
+        Archiving hides a product from the store and stops new orders; past orders keep their lines.
+        A blank stock value means stock isn&apos;t tracked.
       </Notice>
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -122,7 +131,7 @@ function AdminProducts() {
           <Input
             type="search"
             aria-label="Search products"
-            placeholder="Search name, brand or ID"
+            placeholder="Search name, brand, ID or SKU"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             className="pl-9"
@@ -141,36 +150,35 @@ function AdminProducts() {
             ))}
           </SelectContent>
         </Select>
-        <Select value={availability} onValueChange={(v) => setAvailability(v as Availability)}>
-          <SelectTrigger className="w-40" aria-label="Availability filter">
+        <Select value={status} onValueChange={(v) => setStatus(v as typeof status)}>
+          <SelectTrigger className="w-40" aria-label="Status filter">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">Any availability</SelectItem>
-            <SelectItem value="in">In stock</SelectItem>
-            <SelectItem value="out">Out of stock</SelectItem>
-            <SelectItem value="tracked">Stock tracked</SelectItem>
+            <SelectItem value="active">Active</SelectItem>
+            <SelectItem value="archived">Archived</SelectItem>
+            <SelectItem value="all">All products</SelectItem>
           </SelectContent>
         </Select>
       </div>
 
-      {inventory.isPending ? (
+      {products.isPending ? (
         <div className="space-y-2">
           {[0, 1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-14 w-full" />
           ))}
         </div>
-      ) : inventory.isError ? (
+      ) : products.isError ? (
         <ErrorState
-          title="Inventory could not be loaded"
-          message={getApiErrorMessage(inventory.error, "Please try again.")}
-          onRetry={() => void inventory.refetch()}
+          title="Products could not be loaded"
+          message={getApiErrorMessage(products.error, "Please try again.")}
+          onRetry={() => void products.refetch()}
         />
       ) : rows.length === 0 ? (
         <EmptyState title="No products match" description="Try a different search or filter." />
       ) : (
         <div className="overflow-x-auto rounded-lg border border-border bg-card">
-          <table className="w-full min-w-[720px] text-sm">
+          <table className="w-full min-w-[820px] text-sm">
             <caption className="sr-only">Store products and stock</caption>
             <thead className="border-b border-border bg-secondary/50 text-left">
               <tr>
@@ -189,65 +197,105 @@ function AdminProducts() {
                 <th scope="col" className="px-4 py-3 font-medium">
                   Stock
                 </th>
+                <th scope="col" className="px-4 py-3">
+                  <span className="sr-only">Actions</span>
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {rows.map((r) => {
-                const p = byId.get(r.product_id);
-                return (
-                  <tr key={r.product_id} className="hover:bg-secondary/30">
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-3">
-                        <div className="h-12 w-10 shrink-0 overflow-hidden rounded bg-secondary">
-                          <ProductImage
-                            product={{ name: r.name ?? r.product_id, image: p?.image ?? "" }}
-                          />
-                        </div>
-                        <div className="min-w-0">
-                          <Link
-                            to="/product/$productId"
-                            params={{ productId: r.product_id }}
-                            className="block truncate hover:underline underline-offset-4"
-                          >
-                            {r.name ?? r.product_id}
-                          </Link>
-                          <p className="truncate text-xs text-muted-foreground">
-                            {p?.brand ? `${p.brand} · ` : ""}
-                            <span className="font-mono">{r.product_id}</span>
-                          </p>
-                        </div>
+              {rows.map((p) => (
+                <tr key={p.id} className={cn("hover:bg-secondary/30", p.archived && "opacity-70")}>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-3">
+                      <div className="h-12 w-10 shrink-0 overflow-hidden rounded bg-secondary">
+                        <ProductImage product={{ name: p.name, image: p.image ?? "" }} />
                       </div>
-                    </td>
-                    <td className="px-4 py-3 text-muted-foreground">{p?.category ?? "—"}</td>
-                    <td className="px-4 py-3 text-right tabular-nums">
-                      {p && hasRealPrice(p) ? formatPrice(p.price, p.currency) : "—"}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={cn(
-                          "inline-flex items-center gap-1.5 text-xs",
-                          r.in_stock ? "text-success" : "text-destructive",
-                        )}
-                      >
-                        <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
-                        {r.in_stock ? "In stock" : "Out of stock"}
+                      <div className="min-w-0">
+                        <Link
+                          to="/product/$productId"
+                          params={{ productId: p.id }}
+                          className="block truncate underline-offset-4 hover:underline"
+                        >
+                          {p.name}
+                        </Link>
+                        <p className="truncate text-xs text-muted-foreground">
+                          {p.brand} · <span className="font-mono">{p.id}</span>
+                        </p>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 text-muted-foreground">{p.category}</td>
+                  <td className="px-4 py-3 text-right tabular-nums">
+                    {formatPrice(p.price, p.currency)}
+                    {p.original_price ? (
+                      <span className="block text-xs text-muted-foreground line-through">
+                        {formatPrice(p.original_price, p.currency)}
                       </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <StockEditor row={r} />
-                    </td>
-                  </tr>
-                );
-              })}
+                    ) : null}
+                  </td>
+                  <td className="px-4 py-3">
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-1.5 text-xs",
+                        p.archived
+                          ? "text-muted-foreground"
+                          : p.in_stock !== false
+                            ? "text-success"
+                            : "text-destructive",
+                      )}
+                    >
+                      <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
+                      {p.archived ? "Archived" : p.in_stock !== false ? "In stock" : "Out of stock"}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3">
+                    {!p.archived && (
+                      <StockEditor
+                        row={{
+                          product_id: p.id,
+                          name: p.name,
+                          in_stock: p.in_stock !== false,
+                          quantity: p.stock ?? null,
+                        }}
+                      />
+                    )}
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    <div className="flex justify-end gap-1">
+                      <Button size="sm" variant="ghost" onClick={() => setEditing(p)}>
+                        <Pencil className="size-3.5" /> Edit
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={archive.isPending}
+                        onClick={() => archive.mutate({ id: p.id, archived: !p.archived })}
+                      >
+                        {p.archived ? (
+                          <ArchiveRestore className="size-3.5" />
+                        ) : (
+                          <Archive className="size-3.5" />
+                        )}
+                        {p.archived ? "Restore" : "Archive"}
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
       )}
-      {inventory.data && (
+      {products.data && (
         <p className="mt-3 text-xs text-muted-foreground">
-          Showing {rows.length} of {inventory.data.length} products
+          Showing {rows.length} of {products.data.length} products
         </p>
       )}
+      <ProductEditor
+        open={editing !== null}
+        product={editing === "new" ? null : editing}
+        onClose={() => setEditing(null)}
+      />
     </AdminPage>
   );
 }

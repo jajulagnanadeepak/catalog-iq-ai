@@ -79,6 +79,14 @@ def build_query(
     return clauses[0] if len(clauses) == 1 else {"$and": clauses}
 
 
+NOT_ARCHIVED = {"archived": {"$ne": True}}
+
+
+def visible(query: dict) -> dict:
+    """Storefront view: archived products (admin "delete") are hidden."""
+    return {"$and": [query, NOT_ARCHIVED]} if query else dict(NOT_ARCHIVED)
+
+
 def sort_spec(sort: Optional[str]) -> list[tuple[str, int]]:
     return {
         "price-asc": [("price", 1), ("_id", 1)],
@@ -103,7 +111,7 @@ class ProductService:
         sort: Optional[str] = None,
         **filters,
     ) -> dict:
-        query = build_query(**filters)
+        query = visible(build_query(**filters))
         total = await self.collection.count_documents(query)
         skip = (page - 1) * page_size
 
@@ -131,7 +139,7 @@ class ProductService:
     async def facets(self) -> dict:
         """Distinct values with counts, for the filter panel."""
         docs = await self.collection.find(
-            {}, {"brand": 1, "category": 1, "sizes": 1, "colors": 1, "gender": 1, "price": 1}
+            dict(NOT_ARCHIVED), {"brand": 1, "category": 1, "sizes": 1, "colors": 1, "gender": 1, "price": 1}
         ).to_list(length=5000)
 
         def count(values):
@@ -159,8 +167,8 @@ class ProductService:
             return {"products": [], "brands": [], "categories": []}
         pattern = {"$regex": re.escape(q), "$options": "i"}
         docs = await self.collection.find(
-            {"$or": [{"name": pattern}, {"brand": pattern}, {"category": pattern},
-                     {"tags": pattern}, {"product_type": pattern}]},
+            visible({"$or": [{"name": pattern}, {"brand": pattern}, {"category": pattern},
+                             {"tags": pattern}, {"product_type": pattern}]}),
             {"name": 1, "brand": 1, "category": 1, "image": 1, "price": 1, "currency": 1},
         ).limit(50).to_list(length=50)
         low = q.lower()

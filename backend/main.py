@@ -16,6 +16,7 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.staticfiles import StaticFiles
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -44,6 +45,7 @@ from api.v1 import (
     newsletter,
     account,
     payments,
+    admin,
 )
 from routes import (
     semantic_search,
@@ -122,6 +124,14 @@ def create_app() -> FastAPI:
     app.include_router(account.router, prefix=PREFIX)
     app.include_router(payments.router, prefix=PREFIX)
     app.include_router(payments.admin_router, prefix=PREFIX)
+    app.include_router(admin.router, prefix=PREFIX)
+    # Admin-uploaded product images (re-encoded WebP with server-chosen
+    # names). For multi-instance deployments use object storage instead.
+    try:
+        admin.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        logger.warning("Upload directory %s is not writable; image uploads will fail.", admin.UPLOAD_DIR)
+    app.mount(f"{PREFIX}/uploads/products", StaticFiles(directory=admin.UPLOAD_DIR, check_dir=False), name="product-uploads")
 
     # Semantic Search Router
     app.include_router(semantic_search.router, prefix=PREFIX)
