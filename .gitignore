@@ -71,3 +71,6 @@ Thumbs.db
 # H&M FAISS generated files
 backend/hm_products.index
 backend/hm_product_ids.pkl
+
+# Admin-uploaded product images (WS-P5)
+backend/uploads/

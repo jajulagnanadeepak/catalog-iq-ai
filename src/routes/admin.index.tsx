@@ -1,12 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Info } from "lucide-react";
 
-import {
-  totalsByCurrency,
-  useAdminInventory,
-  useAdminOrders,
-  useStoreCatalogue,
-} from "@/components/admin/admin-data";
+import { getAdminMetrics, type AdminMetrics } from "@/lib/api/admin";
+
+import { totalsByCurrency, useAdminOrders } from "@/components/admin/admin-data";
 import { AdminPage, StatCard } from "@/components/admin/admin-shell";
 import { OrderStatusBadge } from "@/components/account/account-layout";
 import { ErrorState, Notice } from "@/components/common/states";
@@ -34,16 +32,20 @@ function lastNDays(n: number) {
 
 function AdminDashboard() {
   const orders = useAdminOrders();
-  const inventory = useAdminInventory();
-  const catalogue = useStoreCatalogue();
+  const metrics = useQuery({ queryKey: ["admin", "metrics"], queryFn: () => getAdminMetrics() });
+  const mv = (f: (m: AdminMetrics) => React.ReactNode) =>
+    metrics.isPending ? (
+      <Skeleton className="h-8 w-12" />
+    ) : metrics.isError ? (
+      "Unavailable"
+    ) : (
+      f(metrics.data)
+    );
 
   const o = orders.data ?? [];
   const units = o.reduce((n, x) => n + x.items.reduce((m, l) => m + l.quantity, 0), 0);
   const customers = new Set(o.map((x) => x.email ?? "unknown")).size;
   const totals = totalsByCurrency(o);
-  const outOfStock = inventory.data?.filter((r) => !r.in_stock) ?? [];
-  const lowStock =
-    inventory.data?.filter((r) => r.in_stock && r.quantity !== null && r.quantity <= 3) ?? [];
 
   const days = lastNDays(14);
   const perDay = days.map((day) => o.filter((x) => x.created_at.slice(0, 10) === day).length);
@@ -63,7 +65,7 @@ function AdminDashboard() {
         />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard label="Orders" value={loading(o.length)} hint="All demo orders placed" />
+          <StatCard label="Orders" value={loading(o.length)} hint="All orders placed" />
           <StatCard
             label="Order value"
             value={loading(
@@ -71,7 +73,7 @@ function AdminDashboard() {
                 ? formatMoney(0)
                 : totals.map((t) => formatMoney(t.total, t.currency)).join(" · "),
             )}
-            hint="Demo orders — no payment was taken"
+            hint="Order totals, including unpaid and demo"
           />
           <StatCard label="Units ordered" value={loading(units)} hint="Across all orders" />
           <StatCard
@@ -84,52 +86,40 @@ function AdminDashboard() {
 
       <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
-          label="Store products"
-          value={
-            catalogue.isPending ? (
-              <Skeleton className="h-8 w-12" />
-            ) : catalogue.isError ? (
-              "Unavailable"
-            ) : (
-              catalogue.data.total
-            )
-          }
-          unavailable={catalogue.isError}
-          hint="In the store catalogue"
-        />
-        <StatCard
-          label="Out of stock"
-          value={
-            inventory.isPending ? (
-              <Skeleton className="h-8 w-12" />
-            ) : inventory.isError ? (
-              "Unavailable"
-            ) : (
-              outOfStock.length
-            )
-          }
-          unavailable={inventory.isError}
-          hint="Store products not available to buy"
-        />
-        <StatCard
-          label="Low tracked stock"
-          value={
-            inventory.isPending ? (
-              <Skeleton className="h-8 w-12" />
-            ) : inventory.isError ? (
-              "Unavailable"
-            ) : (
-              lowStock.length
-            )
-          }
-          unavailable={inventory.isError}
-          hint="3 units or fewer"
+          label="Verified revenue"
+          value={mv((m) =>
+            m.revenue.length === 0
+              ? formatMoney(0)
+              : m.revenue.map((r) => formatMoney(r.amount, r.currency)).join(" · "),
+          )}
+          unavailable={metrics.isError}
+          hint="Provider-confirmed payments only; demo orders excluded"
         />
         <StatCard
           label="Registered users"
-          value="Not available"
-          unavailable
-          hint="The API has no admin users endpoint"
+          value={mv((m) => m.users.total)}
+          unavailable={metrics.isError}
+          hint={
+            metrics.data
+              ? `${metrics.data.users.admins} admin · ${metrics.data.users.suspended} suspended`
+              : "Accounts"
+          }
+        />
+        <StatCard
+          label="Active products"
+          value={mv((m) => m.products.active)}
+          unavailable={metrics.isError}
+          hint={
+            metrics.data ? `${metrics.data.products.out_of_stock} out of stock` : "In the store"
+          }
+        />
+        <StatCard
+          label="Awaiting fulfilment"
+          value={mv((m) => m.orders.pending_fulfilment)}
+          unavailable={metrics.isError}
+          hint={
+            metrics.data ? `${metrics.data.low_stock.length} low-stock products (≤5)` : "Orders"
+          }
         />
       </div>
 
@@ -218,21 +208,23 @@ function AdminDashboard() {
                 <Link to="/admin/products">Manage</Link>
               </Button>
             </div>
-            {inventory.isPending ? (
+            {metrics.isPending ? (
               <Skeleton className="mt-4 h-16 w-full" />
-            ) : inventory.isError ? (
+            ) : metrics.isError ? (
               <p className="mt-3 text-sm text-destructive">
-                {getApiErrorMessage(inventory.error, "Inventory could not be loaded.")}
+                {getApiErrorMessage(metrics.error, "Stock could not be loaded.")}
               </p>
-            ) : outOfStock.length + lowStock.length === 0 ? (
-              <p className="mt-3 text-sm text-muted-foreground">No stock alerts.</p>
+            ) : metrics.data.low_stock.length === 0 ? (
+              <p className="mt-3 text-sm text-muted-foreground">
+                No tracked product has 5 or fewer units.
+              </p>
             ) : (
               <ul className="mt-3 divide-y divide-border text-sm">
-                {[...outOfStock, ...lowStock].slice(0, 6).map((r) => (
+                {metrics.data.low_stock.slice(0, 6).map((r) => (
                   <li key={r.product_id} className="flex justify-between gap-3 py-2">
                     <span className="truncate">{r.name ?? r.product_id}</span>
-                    <span className={r.in_stock ? "text-warning" : "text-destructive"}>
-                      {r.in_stock ? `${r.quantity} left` : "Out of stock"}
+                    <span className={r.quantity > 0 ? "text-warning" : "text-destructive"}>
+                      {r.quantity > 0 ? `${r.quantity} left` : "Out of stock"}
                     </span>
                   </li>
                 ))}
@@ -243,8 +235,8 @@ function AdminDashboard() {
       </div>
 
       <Notice icon={Info} className="mt-8">
-        Revenue, traffic and conversion analytics aren&apos;t collected, so they aren&apos;t shown.
-        All figures above come from orders and inventory returned by the admin API.
+        Verified revenue counts only payments confirmed by the payment provider. Traffic and
+        conversion analytics aren&apos;t collected, so they aren&apos;t shown.
       </Notice>
     </AdminPage>
   );

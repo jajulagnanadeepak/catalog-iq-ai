@@ -13,7 +13,7 @@ import main
 import services.catalog as catalog_mod
 import services.product_service as product_service_mod
 from models.product import Product
-from services.product_service import ProductService
+from services.product_service import visible, ProductService
 
 
 class RecordingCursor:
@@ -104,8 +104,8 @@ async def test_defaults_query_sort_and_pagination(use_collection):
 
     result = await ProductService().list_products()
 
-    assert collection.count_queries == [{}]
-    assert collection.find_queries == [{}]
+    assert collection.count_queries == [visible({})]
+    assert collection.find_queries == [visible({})]
     cursor = collection.cursor
     assert cursor.sort_args == ("name", 1)
     assert (cursor.skip_value, cursor.limit_value, cursor.to_list_length) == (0, 8, 8)
@@ -117,8 +117,8 @@ async def test_max_price_filter(use_collection):
 
     await ProductService().list_products(max_price=200)
 
-    assert collection.count_queries == [{"price": {"$lte": 200}}]
-    assert collection.find_queries == [{"price": {"$lte": 200}}]
+    assert collection.count_queries == [visible({"price": {"$lte": 200}})]
+    assert collection.find_queries == [visible({"price": {"$lte": 200}})]
 
 
 async def test_min_and_max_price_are_combined(use_collection):
@@ -126,7 +126,7 @@ async def test_min_and_max_price_are_combined(use_collection):
 
     await ProductService().list_products(min_price=10, max_price=200)
 
-    assert collection.find_queries == [{"price": {"$gte": 10, "$lte": 200}}]
+    assert collection.find_queries == [visible({"price": {"$gte": 10, "$lte": 200}})]
 
 
 async def test_category_filter_and_all_adds_no_filter(use_collection):
@@ -137,7 +137,7 @@ async def test_category_filter_and_all_adds_no_filter(use_collection):
     await service.list_products(category="All")
     await service.list_products(category="all")
 
-    assert collection.find_queries == [{"category": "Outerwear"}, {}, {}]
+    assert collection.find_queries == [visible({"category": "Outerwear"}), visible({}), visible({})]
 
 
 async def test_min_rating_filter(use_collection):
@@ -145,7 +145,7 @@ async def test_min_rating_filter(use_collection):
 
     await ProductService().list_products(min_rating=4)
 
-    assert collection.find_queries == [{"rating": {"$gte": 4}}]
+    assert collection.find_queries == [visible({"rating": {"$gte": 4}})]
 
 
 @pytest.mark.parametrize(

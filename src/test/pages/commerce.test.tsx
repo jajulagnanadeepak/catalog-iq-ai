@@ -178,10 +178,25 @@ describe("orders and demo checkout (WS-M)", () => {
   it("shows and saves stock on the admin products page", async () => {
     window.localStorage.setItem("catalogiq.token", "tok");
     onApi("GET /auth/me", { data: { ...customer, role: "admin" } });
-    onApi("GET /admin/inventory", {
-      data: [{ product_id: "p-001", name: "Wool Coat", in_stock: true, quantity: 3 }],
+    onApi("GET /admin/products", {
+      data: [
+        {
+          id: "p-001",
+          name: "Wool Coat",
+          brand: "Kiln",
+          category: "Outerwear",
+          price: 289,
+          currency: "USD",
+          description: "Coat",
+          in_stock: true,
+          stock: 3,
+        },
+      ],
     });
     onApi("PUT /admin/inventory/p-001", { data: {} });
+    onApi("POST /admin/products/p-001/archive", {
+      data: { id: "p-001", name: "Wool Coat", archived: true },
+    });
     renderRoute("/admin/products");
     const input = await screen.findByLabelText("Stock for Wool Coat");
     expect(input).toHaveValue("3");
@@ -195,6 +210,13 @@ describe("orders and demo checkout (WS-M)", () => {
         quantity: 7,
       }),
     );
+    await userEvent.click(screen.getByRole("button", { name: /Archive/ }));
+    await waitFor(() =>
+      expect(
+        requests.find((r) => r.method === "POST" && r.url === "/admin/products/p-001/archive")
+          ?.data,
+      ).toEqual({ archived: true }),
+    );
   });
 
   it("lists all orders and derives customers for admins", async () => {
@@ -205,19 +227,77 @@ describe("orders and demo checkout (WS-M)", () => {
     expect(await screen.findByText(/x@example.com/)).toBeInTheDocument();
   });
 
-  it("admin dashboard shows real counts and marks unavailable metrics", async () => {
+  it("suspends a user after confirmation and never offers actions on yourself", async () => {
+    window.localStorage.setItem("catalogiq.token", "tok");
+    onApi("GET /auth/me", { data: { ...customer, role: "admin" } });
+    onApi("GET /admin/users", {
+      data: {
+        items: [
+          {
+            id: customer.id,
+            email: customer.email,
+            full_name: null,
+            role: "admin",
+            is_active: true,
+            created_at: null,
+            orders: 0,
+          },
+          {
+            id: "u2",
+            email: "shopper@example.com",
+            full_name: "Sam",
+            role: "customer",
+            is_active: true,
+            created_at: null,
+            orders: 2,
+          },
+        ],
+        total: 2,
+        page: 1,
+        page_size: 25,
+      },
+    });
+    onApi("PATCH /admin/users/u2", { data: {} });
+    renderRoute("/admin/users");
+    expect(await screen.findByText("shopper@example.com")).toBeInTheDocument();
+    expect(screen.getByText("You")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Suspend" })).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: "Suspend" }));
+    expect(requests.some((r) => r.method === "PATCH")).toBe(false); // needs confirmation
+    const dialog = await screen.findByRole("alertdialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Suspend" }));
+    await waitFor(() =>
+      expect(
+        requests.find((r) => r.method === "PATCH" && r.url === "/admin/users/u2")?.data,
+      ).toEqual({
+        is_active: false,
+      }),
+    );
+  });
+
+  it("admin dashboard shows backend metrics and verified revenue only", async () => {
     window.localStorage.setItem("catalogiq.token", "tok");
     onApi("GET /auth/me", { data: { ...customer, role: "admin" } });
     onApi("GET /admin/orders", { data: [{ ...order, email: "x@example.com" }] });
-    onApi("GET /admin/inventory", {
-      data: [{ product_id: "p-001", name: "Wool Coat", in_stock: false, quantity: 0 }],
+    onApi("GET /admin/metrics", {
+      data: {
+        products: { total: 13, active: 12, out_of_stock: 1 },
+        users: { total: 41, admins: 1, suspended: 0 },
+        orders: { total: 1, by_status: {}, demo: 1, pending_fulfilment: 1, returns_requested: 0 },
+        revenue: [],
+        daily: [],
+        days: 30,
+        categories: [],
+        top_products: [],
+        low_stock: [{ product_id: "p-001", name: "Wool Coat", quantity: 0 }],
+      },
     });
-    onApi("GET /products", { data: { items: [], total: 12, page: 1, page_size: 100 } });
     renderRoute("/admin");
-    expect((await screen.findAllByText("$289.00")).length).toBe(2); // stat + recent order
+    expect(await screen.findByText("41")).toBeInTheDocument();
     expect(screen.getByText("12")).toBeInTheDocument();
-    // No users endpoint exists, so no number is invented.
-    expect(screen.getByText("Not available")).toBeInTheDocument();
+    expect(screen.getByText("$0.00")).toBeInTheDocument(); // demo order is not revenue
+    expect(screen.getByText("Out of stock")).toBeInTheDocument();
+    expect(screen.queryByText("Not available")).not.toBeInTheDocument();
   });
 });
 
