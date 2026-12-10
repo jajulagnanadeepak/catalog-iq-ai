@@ -7,6 +7,7 @@ import {
   LogOut,
   Menu,
   ReceiptText,
+  TicketPercent,
   Users,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -32,6 +33,7 @@ const ADMIN_NAV = [
   { to: "/admin/products", label: "Products & stock", icon: Boxes, exact: false },
   { to: "/admin/orders", label: "Orders", icon: ReceiptText, exact: false },
   { to: "/admin/customers", label: "Customers", icon: Users, exact: false },
+  { to: "/admin/coupons", label: "Coupons", icon: TicketPercent, exact: false },
 ] as const;
 
 function AdminNav({ onNavigate }: { onNavigate?: () => void }) {

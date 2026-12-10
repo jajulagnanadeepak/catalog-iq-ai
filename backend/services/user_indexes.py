@@ -59,3 +59,11 @@ async def ensure_user_indexes(db) -> None:
         await users.create_index("email", unique=True, name=EMAIL_INDEX_NAME)
     # WS-M: order history lookups.
     await db["orders"].create_index([("user_id", 1), ("created_at", -1)], name="user_orders_idx")
+    # WS-P3/P4: addresses, idempotent checkout, payment lookups.
+    await db["addresses"].create_index([("user_id", 1), ("created_at", 1)], name="user_addresses_idx")
+    await db["orders"].create_index(
+        [("user_id", 1), ("idempotency_key", 1)], name="order_idempotency_idx", unique=True,
+        partialFilterExpression={"idempotency_key": {"$type": "string"}},
+    )
+    await db["orders"].create_index("razorpay_order_id", name="razorpay_order_idx", sparse=True)
+    await db["orders"].create_index([("status", 1), ("created_at", 1)], name="order_status_idx")

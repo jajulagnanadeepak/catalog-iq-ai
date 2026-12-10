@@ -175,6 +175,21 @@ Honest limitations (the backend has no support for these):
 - No brand or availability filter on the storefront, because `/products` doesn't support them.
 - Some seed product images don't match their product, for example p-001 "Mercer Wool Overcoat" shows a T-shirt. This is a catalogue data issue, not a frontend one.
 
+## 5b. Production transformation workstreams (2026-12-10)
+
+| Workstream | PR | Status |
+|---|---|---|
+| Blue-and-white theme | #65 | ✅ merged |
+| Catalogue v2: 39 demo products, variants, facets, autocomplete, PDP gallery, homepage sections | #66 | ✅ merged |
+| Account: password/email change, deletion, phone, saved addresses | #67 | ✅ merged |
+| Payments & orders: server pricing, coupons, shipping abstraction, Razorpay (test mode), webhooks, refunds, order timeline, cancel/return, invoice, admin fulfilment, coupons admin | WS-P4 | 🟡 in review |
+
+**External requirements (blocked on the owner):**
+- Razorpay test keys (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`) and a webhook secret. Until they are set, card payment is shown as unavailable and only demo checkout works (never in production).
+- The store prices are in USD. Razorpay accounts need international payments enabled for USD; otherwise set `STORE_CURRENCY=INR` and re-price the catalogue.
+- No shipping carrier is integrated: the manual provider charges flat fees, shows no delivery estimates, and admins enter carrier and tracking numbers by hand.
+- Tax is not configured (`TAX_RATE=0`), so totals show "Tax: Not charged".
+
 ## 5. Known issues
 
 Carried forward from Phase 1 (`backend/eval/BASELINE.md` §7.5) and still open:

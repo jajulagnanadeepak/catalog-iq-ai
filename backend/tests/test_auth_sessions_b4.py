@@ -69,7 +69,7 @@ class FakeUsers:
             counts[d["email"]] = counts.get(d["email"], 0) + 1
         return Cursor([{"_id": e, "count": c} for e, c in counts.items() if c > 1])
 
-    async def create_index(self, key, unique=False, name=None):
+    async def create_index(self, key, unique=False, name=None, **_options):
         if key == "email":
             self.indexes.append((key, unique, name))
             self.unique_email = unique
@@ -180,7 +180,7 @@ def test_invalid_tv_claim_rejected(api):
 
 def test_index_created_when_no_duplicates():
     users = FakeUsers([{"email": "a@x.com"}, {"email": "b@x.com"}])
-    asyncio.run(ensure_user_indexes({"users": users, "orders": FakeUsers()}))
+    asyncio.run(ensure_user_indexes({"users": users, "orders": FakeUsers(), "addresses": FakeUsers()}))
     assert users.indexes == [("email", True, "email_unique")]
 
 
@@ -197,7 +197,7 @@ def test_startup_refuses_loudly_on_duplicates(caplog):
 def test_duplicate_signup_race_returns_409(api, monkeypatch):
     """The pre-check misses a concurrent insert; the unique index answers 409."""
     client, users = api
-    asyncio.run(ensure_user_indexes({"users": users, "orders": FakeUsers()}))
+    asyncio.run(ensure_user_indexes({"users": users, "orders": FakeUsers(), "addresses": FakeUsers()}))
     signup(client)
 
     real_find_one = users.find_one
@@ -217,12 +217,12 @@ def test_existing_unique_email_index_under_another_name_is_reused():
     """Live databases may already have `unique_user_email`; startup must not fail."""
     users = FakeUsers([{"email": "a@x.com"}])
     users.existing["unique_user_email"] = {"key": [("email", 1)], "unique": True}
-    asyncio.run(ensure_user_indexes({"users": users, "orders": FakeUsers()}))
+    asyncio.run(ensure_user_indexes({"users": users, "orders": FakeUsers(), "addresses": FakeUsers()}))
     assert users.indexes == []
 
 
 def test_non_unique_email_index_does_not_count():
     users = FakeUsers([{"email": "a@x.com"}])
     users.existing["email_1"] = {"key": [("email", 1)]}
-    asyncio.run(ensure_user_indexes({"users": users, "orders": FakeUsers()}))
+    asyncio.run(ensure_user_indexes({"users": users, "orders": FakeUsers(), "addresses": FakeUsers()}))
     assert users.indexes == [("email", True, "email_unique")]

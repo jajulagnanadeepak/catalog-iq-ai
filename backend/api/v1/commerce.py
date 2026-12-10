@@ -1,6 +1,8 @@
 """Cart, demo checkout, orders and admin inventory (WS-M)."""
 
-from typing import Optional
+from typing import Literal, Optional
+
+from bson import ObjectId
 
 from fastapi import APIRouter, Depends, HTTPException, Path, status
 from pydantic import BaseModel, Field
@@ -27,6 +29,30 @@ class CartBody(BaseModel):
 
 class OrderBody(CartBody):
     session_id: Optional[str] = Field(default=None, max_length=128)
+    payment_method: Literal["demo", "razorpay"] = "demo"
+    delivery: Literal["standard", "express"] = "standard"
+    coupon: Optional[str] = Field(default=None, max_length=40)
+    address_id: Optional[str] = Field(default=None, max_length=40)
+    idempotency_key: Optional[str] = Field(default=None, min_length=8, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+class QuoteBody(CartBody):
+    delivery: Literal["standard", "express"] = "standard"
+    coupon: Optional[str] = Field(default=None, max_length=40)
+
+
+ADDRESS_FIELDS = ("full_name", "phone", "line1", "line2", "city", "state", "postal_code", "country")
+
+
+async def _shipping_address(db, user_id: str, address_id: Optional[str]) -> Optional[dict]:
+    if not address_id:
+        return None
+    if not ObjectId.is_valid(address_id):
+        raise HTTPException(status_code=422, detail="Choose a saved shipping address.")
+    doc = await db["addresses"].find_one({"_id": ObjectId(address_id), "user_id": user_id})
+    if doc is None:
+        raise HTTPException(status_code=422, detail="Choose a saved shipping address.")
+    return {k: doc.get(k) for k in ADDRESS_FIELDS}  # snapshot: later edits don't change the order
 
 
 class InventoryBody(BaseModel):
@@ -50,16 +76,29 @@ async def put_cart(body: CartBody, user: TokenData = Depends(get_required_user),
         _raise(exc)
 
 
+@router.post("/checkout/quote", summary="Server-calculated totals for a cart")
+async def checkout_quote(body: QuoteBody, _: TokenData = Depends(get_required_user), db=Depends(get_db)):
+    try:
+        return await CommerceService(db).quote([l.model_dump() for l in body.items], body.coupon, body.delivery)
+    except CommerceError as exc:
+        _raise(exc)
+
+
 @router.post(
     "/orders",
     status_code=status.HTTP_201_CREATED,
-    summary="Demo checkout: place an order (no payment is taken)",
+    summary="Place an order: Razorpay payment, or a demo order with no payment",
 )
 async def place_order(body: OrderBody, user: TokenData = Depends(get_required_user), db=Depends(get_db)):
+    address = await _shipping_address(db, user.user_id, body.address_id)
+    if body.payment_method == "razorpay" and address is None:
+        raise HTTPException(status_code=422, detail="Choose a shipping address.")
     try:
         return await CommerceService(db).place_order(
             user.user_id, user.email, [l.model_dump() for l in body.items],
             session_id=body.session_id, record_event=session_intent_service.record_event,
+            payment_method=body.payment_method, delivery=body.delivery, coupon=body.coupon,
+            shipping_address=address, idempotency_key=body.idempotency_key,
         )
     except CommerceError as exc:
         _raise(exc)

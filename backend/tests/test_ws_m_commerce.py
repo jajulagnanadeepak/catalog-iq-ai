@@ -118,7 +118,9 @@ def test_client_prices_are_ignored(shop):
     client, _, _ = shop
     h = login(client)
     r = order(client, h, [{"product_id": "p-002", "quantity": 1, "price": 0.01}])
-    assert r.status_code == 201 and r.json()["total"] == 95.0
+    # Order total = server price 95.00 + 7.00 standard shipping (under the free threshold).
+    assert r.status_code == 201 and r.json()["total"] == 102.0
+    assert r.json()["items"][0]["unit_price"] == 95.0
 
 
 def test_checkout_refusals(shop):

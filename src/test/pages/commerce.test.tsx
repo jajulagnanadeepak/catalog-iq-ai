@@ -35,6 +35,49 @@ const order = {
   created_at: "2026-12-09T10:00:00Z",
 };
 
+const totals = {
+  currency: "USD",
+  subtotal: 289,
+  discount: 0,
+  shipping: 0,
+  tax: 0,
+  total: 289,
+  total_minor: 28900,
+  coupon_code: null,
+  tax_rate: 0,
+  tax_configured: false,
+  delivery: { method: "standard", label: "Standard delivery", fee: 0 },
+};
+const quote = {
+  ...totals,
+  delivery_options: [
+    { method: "standard", label: "Standard delivery", fee: 0 },
+    { method: "express", label: "Express delivery", fee: 15 },
+  ],
+};
+const ADDRESS = {
+  id: "a1",
+  full_name: "Asha Rao",
+  phone: "+91 98765 43210",
+  line1: "12 MG Road",
+  city: "Bengaluru",
+  state: "Karnataka",
+  postal_code: "560001",
+  country: "IN",
+  is_default: true,
+};
+
+function paymentsConfig(razorpay: boolean, demo = true) {
+  onApi("GET /payments/config", {
+    data: {
+      razorpay: razorpay
+        ? { enabled: true, mode: "test", key_id: "rzp_test_1", reason: null }
+        : { enabled: false, mode: null, reason: "Razorpay keys are not configured on the server." },
+      demo_checkout: demo,
+    },
+  });
+}
+
 describe("orders and demo checkout (WS-M)", () => {
   it("asks anonymous users to log in on /orders", async () => {
     renderRoute("/orders");
@@ -48,6 +91,9 @@ describe("orders and demo checkout (WS-M)", () => {
     onApi("PUT /cart", { data: {} });
     onApi("POST /orders", { status: 201, data: order });
     onApi(`GET /orders/${order.id}`, { data: order });
+    onApi("GET /account/addresses", { data: [ADDRESS] });
+    onApi("POST /checkout/quote", { data: quote });
+    paymentsConfig(false);
     const { router } = renderRoute("/orders");
 
     // The bag drawer links to the checkout page.
@@ -58,8 +104,9 @@ describe("orders and demo checkout (WS-M)", () => {
     await userEvent.click(within(dialog).getByRole("link", { name: /^checkout$/i }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/checkout"));
 
-    // Demo checkout is clearly labelled before the order is placed.
-    expect(screen.getByText(/This is a demo checkout\./)).toBeInTheDocument();
+    // Demo checkout is clearly labelled, and card payment says why it is off.
+    expect(await screen.findByText("Demo order (no payment)")).toBeInTheDocument();
+    expect(screen.getByText(/Razorpay keys are not configured/)).toBeInTheDocument();
     await userEvent.click(await screen.findByRole("button", { name: /place demo order/i }));
 
     await waitFor(() =>
@@ -67,6 +114,9 @@ describe("orders and demo checkout (WS-M)", () => {
         requests.find((r) => r.method === "POST" && r.url?.includes("/orders"))?.data,
       ).toMatchObject({
         items: [{ product_id: "p-001", quantity: 1 }],
+        payment_method: "demo",
+        delivery: "standard",
+        address_id: "a1",
       }),
     );
     await waitFor(() => expect(router.state.location.pathname).toBe(`/order/${order.id}`));
@@ -76,6 +126,7 @@ describe("orders and demo checkout (WS-M)", () => {
 
   it("asks anonymous shoppers to log in before placing an order", async () => {
     cartStore.addItem(coat, 1);
+    paymentsConfig(false);
     renderRoute("/checkout");
     expect(await screen.findByRole("button", { name: /place demo order/i })).toBeDisabled();
     expect(screen.getAllByRole("link", { name: /log in/i }).length).toBeGreaterThan(0);
@@ -167,5 +218,162 @@ describe("orders and demo checkout (WS-M)", () => {
     expect(screen.getByText("12")).toBeInTheDocument();
     // No users endpoint exists, so no number is invented.
     expect(screen.getByText("Not available")).toBeInTheDocument();
+  });
+});
+
+describe("Razorpay checkout and order lifecycle (WS-P4)", () => {
+  type Handler = (r: {
+    razorpay_payment_id: string;
+    razorpay_order_id: string;
+    razorpay_signature: string;
+  }) => void;
+
+  function stubRazorpay(outcome: "success" | "dismiss" | "fail") {
+    const opened: Record<string, unknown>[] = [];
+    window.Razorpay = class {
+      private failed?: (r: { error?: { description?: string } }) => void;
+      constructor(private options: Record<string, unknown>) {
+        opened.push(options);
+      }
+      on(_: string, cb: (r: { error?: { description?: string } }) => void) {
+        this.failed = cb;
+      }
+      open() {
+        const opts = this.options as { handler: Handler; modal: { ondismiss: () => void } };
+        if (outcome === "success")
+          opts.handler({
+            razorpay_payment_id: "pay_1",
+            razorpay_order_id: "order_rzp1",
+            razorpay_signature: "sig",
+          });
+        else {
+          if (outcome === "fail") this.failed?.({ error: { description: "Card declined" } });
+          opts.modal.ondismiss();
+        }
+      }
+    } as unknown as NonNullable<typeof window.Razorpay>;
+    return opened;
+  }
+
+  const pending = {
+    ...order,
+    demo: false,
+    status: "pending_payment",
+    payment_status: "created",
+    payment_method: "razorpay",
+    totals,
+    payment: {
+      provider: "razorpay",
+      key_id: "rzp_test_1",
+      razorpay_order_id: "order_rzp1",
+      amount_minor: 28900,
+      currency: "USD",
+    },
+  };
+
+  function checkout() {
+    window.localStorage.setItem("catalogiq.token", "tok");
+    cartStore.addItem(coat, 1);
+    onApi("GET /auth/me", { data: customer });
+    onApi("PUT /cart", { data: {} });
+    onApi("GET /account/addresses", { data: [ADDRESS] });
+    onApi("POST /checkout/quote", { data: quote });
+    onApi("POST /orders", { status: 201, data: pending });
+    paymentsConfig(true);
+  }
+
+  it("pays with Razorpay and confirms only after server verification", async () => {
+    checkout();
+    const opened = stubRazorpay("success");
+    const paid = {
+      ...pending,
+      status: "confirmed",
+      payment_status: "paid",
+      payment: undefined,
+      created_at: new Date().toISOString(),
+    };
+    onApi("POST /payments/razorpay/verify", { data: paid });
+    onApi(`GET /orders/${order.id}`, { data: paid });
+    const { router } = renderRoute("/checkout");
+    expect(await screen.findByText("Test mode")).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: /pay \$289\.00/i }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/order/${order.id}`));
+    expect(opened[0]).toMatchObject({ key: "rzp_test_1", order_id: "order_rzp1", amount: 28900 });
+    expect(requests.find((r) => r.url === "/payments/razorpay/verify")?.data).toEqual({
+      order_id: order.id,
+      razorpay_payment_id: "pay_1",
+      razorpay_order_id: "order_rzp1",
+      razorpay_signature: "sig",
+    });
+    const placed = requests.find((r) => r.method === "POST" && r.url === "/orders")?.data as {
+      idempotency_key: string;
+      payment_method: string;
+    };
+    expect(placed.payment_method).toBe("razorpay");
+    expect(placed.idempotency_key).toMatch(/^co-/);
+    expect(await screen.findByText(/your payment is confirmed/i)).toBeInTheDocument();
+    expect(cartStore.getItems()).toEqual([]);
+  });
+
+  it("keeps the bag and reports a failed payment honestly", async () => {
+    checkout();
+    stubRazorpay("fail");
+    onApi("POST /payments/razorpay/failed", { data: { ...pending, status: "payment_failed" } });
+    renderRoute("/checkout");
+    await userEvent.click(await screen.findByRole("button", { name: /pay \$289\.00/i }));
+    expect(await screen.findByText(/Payment failed: Card declined/)).toBeInTheDocument();
+    expect(requests.some((r) => r.url === "/payments/razorpay/verify")).toBe(false);
+    expect(requests.find((r) => r.url === "/payments/razorpay/failed")?.data).toMatchObject({
+      reason: "Card declined",
+    });
+    expect(cartStore.getItems()).toHaveLength(1);
+  });
+
+  it("shows the server's coupon error and blocks payment", async () => {
+    checkout();
+    renderRoute("/checkout");
+    await screen.findByText("Test mode");
+    onApi("POST /checkout/quote", {
+      status: 422,
+      data: { detail: "That coupon has expired." },
+    });
+    await userEvent.type(screen.getByLabelText(/coupon code/i), "old");
+    await userEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(await screen.findByText("That coupon has expired.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /pay/i })).toBeDisabled();
+  });
+
+  it("shows the timeline from recorded history and cancels with a refund notice", async () => {
+    window.localStorage.setItem("catalogiq.token", "tok");
+    onApi("GET /auth/me", { data: customer });
+    const paid = {
+      ...pending,
+      payment: undefined,
+      status: "confirmed",
+      payment_status: "paid",
+      created_at: "2026-01-01T10:00:00Z",
+      status_history: [
+        { status: "pending_payment", at: "2026-01-01T10:00:00Z" },
+        { status: "confirmed", at: "2026-01-01T10:01:00Z", note: "Payment confirmed by Razorpay" },
+      ],
+    };
+    onApi(`GET /orders/${order.id}`, { data: paid });
+    onApi(`POST /orders/${order.id}/cancel`, {
+      data: { ...paid, status: "cancelled", payment_status: "refunded" },
+    });
+    renderRoute(`/order/${order.id}`);
+    const progress = await screen.findByRole("list", { name: "Order progress" });
+    expect(
+      within(progress).getByText("Payment confirmed by Razorpay", { exact: false }),
+    ).toBeInTheDocument();
+    expect(within(progress).getAllByText("Upcoming")).toHaveLength(4);
+    expect(screen.getByText("Paid via Razorpay")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: /cancel order/i }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/refund the full amount/)).toBeInTheDocument();
+    await userEvent.type(within(dialog).getByLabelText("Reason"), "Ordered the wrong size");
+    await userEvent.click(within(dialog).getByRole("button", { name: /cancel order/i }));
+    expect(await screen.findByText("Refunded")).toBeInTheDocument();
   });
 });

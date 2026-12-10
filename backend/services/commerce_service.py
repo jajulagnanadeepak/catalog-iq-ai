@@ -9,8 +9,10 @@
   ``quantity``). A product without an inventory row is unlimited while it is
   ``in_stock``. Decrements are atomic and conditional; a failed order
   restores what it already took. ``products`` is never written.
-* Orders are **demo only**: no payment is taken (``payment_status:
-  "not_charged_demo"``). Each order records a server-side ``purchase`` intent
+* Orders are paid through Razorpay (WS-P4, see ``order_lifecycle``) or,
+  outside production, placed as demo orders with no payment
+  (``payment_status: "not_charged_demo"``). Totals are priced server-side by
+  ``services.pricing``. Each order records a server-side ``purchase`` intent
   event, which clients can no longer send (WS-B3 B3-4).
 """
 
@@ -20,8 +22,14 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from bson import ObjectId
+from pymongo.errors import DuplicateKeyError
 
+from config import settings
 from services.catalog import CatalogItem, from_store
+from services.order_lifecycle import expire_stale, history, mark_failed
+from services.pricing import PricingError, from_minor, price_order
+from services.razorpay_client import PaymentGatewayError, gateway_status, razorpay, require_enabled
+from services.shipping import shipping_provider
 
 MAX_LINES = 50
 MAX_QUANTITY = 20
@@ -162,25 +170,12 @@ class CommerceService:
 
     # ---- orders -----------------------------------------------------------
 
-    async def place_order(self, user_id: str, email: Optional[str], lines: list[dict],
-                          session_id: Optional[str] = None, record_event=None) -> dict:
+    async def checkout_lines(self, lines: list[dict]) -> tuple[list[dict], dict]:
+        """Validate cart lines and attach server-side prices."""
         lines = _normalise_lines(lines)
         if not lines:
             raise CommerceError(422, "The cart is empty.")
         items = await self._sellable(lines)
-
-        # Stock is tracked per product, so reserve the summed quantity.
-        wanted: dict[str, int] = {}
-        for line in lines:
-            wanted[line["product_id"]] = wanted.get(line["product_id"], 0) + line["quantity"]
-        reserved: list[tuple[str, int]] = []
-        for pid, qty in wanted.items():
-            if not await self._reserve(pid, qty):
-                for rpid, rqty in reserved:
-                    await self._release(rpid, rqty)
-                raise CommerceError(409, f"Not enough stock for {items[pid].name}.")
-            reserved.append((pid, qty))
-
         order_lines = []
         for line in lines:
             item = items[line["product_id"]]
@@ -197,20 +192,97 @@ class CommerceService:
                 "sku": item.sku,
                 "image": item.image,
             })
+        return order_lines, items
+
+    async def quote(self, lines: list[dict], coupon: Optional[str], delivery: str) -> dict:
+        order_lines, _ = await self.checkout_lines(lines)
+        try:
+            totals = await price_order(self.db, order_lines, coupon, delivery)
+        except PricingError as exc:
+            raise CommerceError(exc.status, exc.detail)
+        merchandise = totals.subtotal - totals.discount
+        return {**totals.as_dict(), "items": order_lines,
+                "delivery_options": [o.as_dict() for o in shipping_provider().options(merchandise)]}
+
+    async def place_order(self, user_id: str, email: Optional[str], lines: list[dict],
+                          session_id: Optional[str] = None, record_event=None, *,
+                          payment_method: str = "demo", delivery: str = "standard",
+                          coupon: Optional[str] = None, shipping_address: Optional[dict] = None,
+                          idempotency_key: Optional[str] = None) -> dict:
+        if idempotency_key:
+            existing = await self.db["orders"].find_one({"user_id": user_id, "idempotency_key": idempotency_key})
+            if existing:
+                return await self._checkout_response(existing)
+        if payment_method == "demo" and not demo_checkout_allowed():
+            raise CommerceError(403, "Demo checkout is disabled on this server.")
+        if payment_method == "razorpay":
+            try:
+                require_enabled()
+            except PaymentGatewayError as exc:
+                raise CommerceError(exc.status, exc.detail)
+
+        await expire_stale(self.db)
+        order_lines, items = await self.checkout_lines(lines)
+        try:
+            totals = await price_order(self.db, order_lines, coupon, delivery)
+        except PricingError as exc:
+            raise CommerceError(exc.status, exc.detail)
+
+        # Stock is tracked per product, so reserve the summed quantity.
+        wanted: dict[str, int] = {}
+        for line in order_lines:
+            wanted[line["product_id"]] = wanted.get(line["product_id"], 0) + line["quantity"]
+        reserved: list[tuple[str, int]] = []
+        for pid, qty in wanted.items():
+            if not await self._reserve(pid, qty):
+                for rpid, rqty in reserved:
+                    await self._release(rpid, rqty)
+                raise CommerceError(409, f"Not enough stock for {items[pid].name}.")
+            reserved.append((pid, qty))
+
+        demo = payment_method == "demo"
+        status = "placed" if demo else "pending_payment"
         order = {
             "_id": ObjectId(),
             "user_id": user_id,
             "email": email,
             "items": order_lines,
-            "total": round(sum(l["line_total"] for l in order_lines), 2),
-            "currency": "USD",
-            "status": "placed",
-            "demo": True,
-            "payment_status": "not_charged_demo",
+            "total": from_minor(totals.total),
+            "totals": totals.as_dict(),
+            "coupon_code": totals.coupon_code,
+            "currency": totals.currency,
+            "delivery": totals.delivery.as_dict(),
+            "shipping_address": shipping_address,
+            "status": status,
+            "status_history": [history(status, "Demo order: no payment taken" if demo else "Awaiting payment", "customer")],
+            "demo": demo,
+            "payment_method": payment_method,
+            "payment_status": "not_charged_demo" if demo else "created",
             "created_at": _now(),
         }
-        await self.db["orders"].insert_one(order)
-        await self.db["carts"].update_one({"_id": user_id}, {"$set": {"items": [], "updated_at": _now()}}, upsert=True)
+        if idempotency_key:
+            order["idempotency_key"] = idempotency_key
+        try:
+            await self.db["orders"].insert_one(order)
+        except DuplicateKeyError:  # concurrent retry with the same idempotency key
+            for rpid, rqty in reserved:
+                await self._release(rpid, rqty)
+            existing = await self.db["orders"].find_one({"user_id": user_id, "idempotency_key": idempotency_key})
+            return await self._checkout_response(existing)
+
+        if demo:
+            await self.db["carts"].update_one({"_id": user_id}, {"$set": {"items": [], "updated_at": _now()}}, upsert=True)
+            if totals.coupon_code:
+                await self.db["coupons"].update_one({"_id": totals.coupon_code}, {"$inc": {"used_count": 1}})
+        else:
+            try:
+                rzp = await razorpay.create_order(totals.total, totals.currency, str(order["_id"]),
+                                                  {"order_id": str(order["_id"])})
+            except PaymentGatewayError as exc:
+                await mark_failed(self.db, order["_id"], "Could not start payment")
+                raise CommerceError(exc.status, exc.detail)
+            await self.db["orders"].update_one({"_id": order["_id"]}, {"$set": {"razorpay_order_id": rzp["id"]}})
+            order["razorpay_order_id"] = rzp["id"]
 
         if session_id and record_event is not None:
             for l in order_lines:
@@ -219,7 +291,15 @@ class CommerceService:
                                        category=l["category"], product_id=l["product_id"])
                 except Exception:  # noqa: BLE001 - personalisation must not fail an order
                     pass
-        return serialise_order(order)
+        return await self._checkout_response(order)
+
+    async def _checkout_response(self, order: dict) -> dict:
+        out = serialise_order(order)
+        if order.get("payment_status") == "created" and order.get("razorpay_order_id"):
+            out["payment"] = {"provider": "razorpay", "key_id": gateway_status().get("key_id"),
+                              "razorpay_order_id": order["razorpay_order_id"],
+                              "amount_minor": order["totals"]["total_minor"], "currency": order["currency"]}
+        return out
 
     async def list_orders(self, user_id: Optional[str] = None, limit: int = 50) -> list[dict]:
         query = {"user_id": user_id} if user_id else {}
@@ -233,9 +313,23 @@ class CommerceService:
         return serialise_order(doc) if doc else None
 
 
+PRIVATE_ORDER_FIELDS = {"_id", "idempotency_key", "stock_released"}
+
+
+def _iso(value):
+    return value.isoformat() if isinstance(value, datetime) else value
+
+
 def serialise_order(doc: dict) -> dict:
-    out = {k: v for k, v in doc.items() if k != "_id"}
+    out = {k: v for k, v in doc.items() if k not in PRIVATE_ORDER_FIELDS}
     out["id"] = str(doc["_id"])
-    if isinstance(out.get("created_at"), datetime):
-        out["created_at"] = out["created_at"].isoformat()
+    for key in ("created_at", "paid_at"):
+        if key in out:
+            out[key] = _iso(out[key])
+    if "status_history" in out:
+        out["status_history"] = [{**h, "at": _iso(h.get("at"))} for h in out["status_history"]]
     return out
+
+
+def demo_checkout_allowed() -> bool:
+    return settings.demo_checkout_enabled and settings.app_env.lower() != "production"
