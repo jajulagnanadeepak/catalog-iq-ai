@@ -185,6 +185,7 @@ Honest limitations (the backend has no support for these):
 | Payments & orders: server pricing, coupons, shipping abstraction, Razorpay (test mode), webhooks, refunds, order timeline, cancel/return, invoice, admin fulfilment, coupons admin | WS-P4 | ✅ #68 |
 | AI audit: copilot 500 on null ratings, small-talk/out-of-catalogue/weak-match honesty, /recommend stop words | WS-P | ✅ #69 |
 | Admin: product CRUD + archive, image upload, users/roles/suspend, audit log, live metrics | WS-P5 | ✅ #70 |
+| Final verification: 31 routes, 63-check API journey, Playwright browser E2E (10 tests), seasonal winter relevance fix | WS-P6 | ✅ |
 
 **External requirements (blocked on the owner):**
 - Razorpay test keys (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`) and a webhook secret. Until they are set, card payment is shown as unavailable and only demo checkout works (never in production).

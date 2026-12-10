@@ -6,6 +6,52 @@
 
 **Complete for the agreed roadmap, with the owner decisions listed under "Still open" outstanding.** Every roadmap workstream is merged or explicitly deferred with a reason. The application was run end to end against the real MongoDB, the real FAISS index and the real CLIP model, and every major flow worked after fixing the issues that run exposed (PR #61). CI passes on `main`.
 
+## Final verification 2026-12-11
+
+Run against the real local stack: MongoDB Atlas, the FAISS index with 105,542 vectors, and the MiniLM and CLIP models.
+
+- **CI on `main`:** green at `56d3053`, the merge of #71.
+- **Health:** `/health` and `/health/ready` both return 200; MongoDB and semantic search report ready.
+- **Routes:** all 31 frontend routes render over SSR, and unknown URLs return 404.
+- **API journey (63 checks, all pass).** A scripted run with throwaway accounts, all deleted afterwards. It covered:
+  - browse, filters, facets, suggestions and semantic search;
+  - signup, duplicate signup and a bad password;
+  - profile, phone validation and addresses;
+  - server cart: size is required, and reference items are refused;
+  - coupon: discount computed on the server; unknown code rejected; a price sent by the client is ignored;
+  - Razorpay is refused with "keys are not configured" — no fake success;
+  - demo order: idempotent, and its total matches the quote;
+  - order history and detail, cancel and double-cancel;
+  - refusal to refund a demo order;
+  - admin fulfilment: shipping requires tracking, and illegal transitions are refused;
+  - return request, and the status timeline;
+  - 403 for customers and 401 for anonymous users on 6 admin endpoints;
+  - no self-promotion to admin; no access to other users' orders;
+  - admin product create, edit and archive;
+  - suspension revokes sessions and blocks login;
+  - audit log;
+  - webhook with a bad signature is rejected.
+- **Browser E2E (Playwright, new):** 10 tests pass on desktop and mobile (Pixel 7), twice in a row. They cover:
+  - home with no console errors and no horizontal overflow;
+  - shop and product page;
+  - search, plus the out-of-catalogue message;
+  - 404;
+  - the full journey: signup, size validation, add to cart, demo checkout, order, order summary, cancel with a required reason, order history, and the customer blocked from `/admin` (UI, plus a 403 from the API);
+  - Copilot small talk, and a real product request.
+
+  Run them with `npm run test:e2e` (needs the backend running). Test accounts (`pw-e2e-*@example.com`) are deleted by the global teardown. They are not in CI, because they need the database and the models.
+- **AI features (live):** semantic search, intent, recommendations, Copilot, stylist, budget, seasonal and visual search all returned valid real-catalogue results. Invalid input returns 422, 400, 413 or 415 as appropriate.
+- **Bug fixed (seasonal):**
+  - A short-sleeve summer resort shirt ranked in the winter top 5, because winter penalised only swimwear. Summer, resort and short-sleeve items are now penalised in winter.
+  - "down" (as in a down jacket) no longer matches "button-down".
+  - Regression tests added.
+- **Payments:** Razorpay could not be tested against Razorpay itself because no test keys are configured. The integration's signature, webhook, idempotency and refund logic is covered by simulated backend tests. No real payment was made.
+- **Tests:**
+  - Backend: 1,126 passed.
+  - Frontend unit: 97 passed.
+  - Browser E2E: 10 passed.
+  - Typecheck clean; lint 0 errors.
+
 ## Update 2026-12-10: verification and admin
 
 - **New PRs since the first report:**
@@ -38,7 +84,6 @@
   - Tax rate.
   - Email provider.
 - **Not built:**
-  - Browser E2E suite.
   - Server-side wishlist.
   - Review moderation (customers can't submit reviews yet).
 
