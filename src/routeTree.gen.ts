@@ -29,11 +29,13 @@ import { Route as StylistRouteImport } from './routes/stylist'
 import { Route as VisualSearchRouteImport } from './routes/visual-search'
 import { Route as WishlistRouteImport } from './routes/wishlist'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
+import { Route as AdminCouponsRouteImport } from './routes/admin.coupons'
 import { Route as AdminCustomersRouteImport } from './routes/admin.customers'
 import { Route as AdminOrdersRouteImport } from './routes/admin.orders'
 import { Route as AdminProductsRouteImport } from './routes/admin.products'
 import { Route as OrderOrderIdRouteImport } from './routes/order.$orderId'
 import { Route as ProductProductIdRouteImport } from './routes/product.$productId'
+import { Route as OrderOrderIdInvoiceRouteImport } from './routes/order.$orderId_.invoice'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -135,6 +137,11 @@ const AdminIndexRoute = AdminIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminCouponsRoute = AdminCouponsRouteImport.update({
+  id: '/coupons',
+  path: '/coupons',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminCustomersRoute = AdminCustomersRouteImport.update({
   id: '/customers',
   path: '/customers',
@@ -160,6 +167,11 @@ const ProductProductIdRoute = ProductProductIdRouteImport.update({
   path: '/product/$productId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OrderOrderIdInvoiceRoute = OrderOrderIdInvoiceRouteImport.update({
+  id: '/order/$orderId_/invoice',
+  path: '/order/$orderId/invoice',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -181,12 +193,14 @@ export interface FileRoutesByFullPath {
   '/stylist': typeof StylistRoute
   '/visual-search': typeof VisualSearchRoute
   '/wishlist': typeof WishlistRoute
+  '/admin/coupons': typeof AdminCouponsRoute
   '/admin/customers': typeof AdminCustomersRoute
   '/admin/orders': typeof AdminOrdersRoute
   '/admin/products': typeof AdminProductsRoute
   '/order/$orderId': typeof OrderOrderIdRoute
   '/product/$productId': typeof ProductProductIdRoute
   '/admin/': typeof AdminIndexRoute
+  '/order/$orderId/invoice': typeof OrderOrderIdInvoiceRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -207,12 +221,14 @@ export interface FileRoutesByTo {
   '/stylist': typeof StylistRoute
   '/visual-search': typeof VisualSearchRoute
   '/wishlist': typeof WishlistRoute
+  '/admin/coupons': typeof AdminCouponsRoute
   '/admin/customers': typeof AdminCustomersRoute
   '/admin/orders': typeof AdminOrdersRoute
   '/admin/products': typeof AdminProductsRoute
   '/order/$orderId': typeof OrderOrderIdRoute
   '/product/$productId': typeof ProductProductIdRoute
   '/admin': typeof AdminIndexRoute
+  '/order/$orderId/invoice': typeof OrderOrderIdInvoiceRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -235,12 +251,14 @@ export interface FileRoutesById {
   '/stylist': typeof StylistRoute
   '/visual-search': typeof VisualSearchRoute
   '/wishlist': typeof WishlistRoute
+  '/admin/coupons': typeof AdminCouponsRoute
   '/admin/customers': typeof AdminCustomersRoute
   '/admin/orders': typeof AdminOrdersRoute
   '/admin/products': typeof AdminProductsRoute
   '/order/$orderId': typeof OrderOrderIdRoute
   '/product/$productId': typeof ProductProductIdRoute
   '/admin/': typeof AdminIndexRoute
+  '/order/$orderId_/invoice': typeof OrderOrderIdInvoiceRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -264,12 +282,14 @@ export interface FileRouteTypes {
     | '/stylist'
     | '/visual-search'
     | '/wishlist'
+    | '/admin/coupons'
     | '/admin/customers'
     | '/admin/orders'
     | '/admin/products'
     | '/order/$orderId'
     | '/product/$productId'
     | '/admin/'
+    | '/order/$orderId/invoice'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -290,12 +310,14 @@ export interface FileRouteTypes {
     | '/stylist'
     | '/visual-search'
     | '/wishlist'
+    | '/admin/coupons'
     | '/admin/customers'
     | '/admin/orders'
     | '/admin/products'
     | '/order/$orderId'
     | '/product/$productId'
     | '/admin'
+    | '/order/$orderId/invoice'
   id:
     | '__root__'
     | '/'
@@ -317,12 +339,14 @@ export interface FileRouteTypes {
     | '/stylist'
     | '/visual-search'
     | '/wishlist'
+    | '/admin/coupons'
     | '/admin/customers'
     | '/admin/orders'
     | '/admin/products'
     | '/order/$orderId'
     | '/product/$productId'
     | '/admin/'
+    | '/order/$orderId_/invoice'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -347,6 +371,7 @@ export interface RootRouteChildren {
   WishlistRoute: typeof WishlistRoute
   OrderOrderIdRoute: typeof OrderOrderIdRoute
   ProductProductIdRoute: typeof ProductProductIdRoute
+  OrderOrderIdInvoiceRoute: typeof OrderOrderIdInvoiceRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -491,6 +516,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminIndexRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/coupons': {
+      id: '/admin/coupons'
+      path: '/coupons'
+      fullPath: '/admin/coupons'
+      preLoaderRoute: typeof AdminCouponsRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/customers': {
       id: '/admin/customers'
       path: '/customers'
@@ -526,10 +558,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProductProductIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/order/$orderId_/invoice': {
+      id: '/order/$orderId_/invoice'
+      path: '/order/$orderId/invoice'
+      fullPath: '/order/$orderId/invoice'
+      preLoaderRoute: typeof OrderOrderIdInvoiceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 interface AdminRouteChildren {
+  AdminCouponsRoute: typeof AdminCouponsRoute
   AdminCustomersRoute: typeof AdminCustomersRoute
   AdminOrdersRoute: typeof AdminOrdersRoute
   AdminProductsRoute: typeof AdminProductsRoute
@@ -537,6 +577,7 @@ interface AdminRouteChildren {
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
+  AdminCouponsRoute: AdminCouponsRoute,
   AdminCustomersRoute: AdminCustomersRoute,
   AdminOrdersRoute: AdminOrdersRoute,
   AdminProductsRoute: AdminProductsRoute,
@@ -567,6 +608,7 @@ const rootRouteChildren: RootRouteChildren = {
   WishlistRoute: WishlistRoute,
   OrderOrderIdRoute: OrderOrderIdRoute,
   ProductProductIdRoute: ProductProductIdRoute,
+  OrderOrderIdInvoiceRoute: OrderOrderIdInvoiceRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
