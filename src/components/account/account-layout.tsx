@@ -6,6 +6,7 @@ import { useAuth } from "@/components/auth-context";
 import { EmptyState } from "@/components/common/states";
 import { AppShell } from "@/components/layout/app-shell";
 import { Button } from "@/components/ui/button";
+import { ORDER_STATUS_LABEL } from "@/lib/order-status";
 import { cn } from "@/lib/utils";
 
 const ACCOUNT_NAV = [
@@ -94,11 +95,30 @@ export function SignInPrompt({ title, description }: { title: string; descriptio
   );
 }
 
+const TONE = {
+  good: "bg-success/10 text-success",
+  wait: "bg-warning/15 text-[#92400e] dark:text-warning",
+  bad: "bg-destructive/10 text-destructive",
+  info: "bg-accent text-primary",
+} as const;
+
+function toneFor(status: string) {
+  if (["delivered", "confirmed", "returned", "refunded"].includes(status)) return TONE.good;
+  if (["pending_payment", "return_requested"].includes(status)) return TONE.wait;
+  if (["cancelled", "payment_failed", "expired"].includes(status)) return TONE.bad;
+  return TONE.info;
+}
+
 export function OrderStatusBadge({ status, demo }: { status: string; demo: boolean }) {
-  const label = status.replace(/_/g, " ");
+  const label = ORDER_STATUS_LABEL[status] ?? status.replace(/_/g, " ");
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-success/10 px-2.5 py-0.5 text-xs font-medium capitalize text-success">
+      <span
+        className={cn(
+          "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium",
+          toneFor(status),
+        )}
+      >
         <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
         {label}
       </span>

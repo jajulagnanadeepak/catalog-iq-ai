@@ -111,6 +111,18 @@ class Settings(BaseSettings):
     # Use X-Forwarded-For for the client IP. Only behind a trusted proxy.
     trust_proxy_headers: bool = Field(default=False, alias="TRUST_PROXY_HEADERS")
 
+    # Payments (WS-P4). Razorpay stays disabled until both keys are set.
+    # Live keys (rzp_live_...) are refused unless RAZORPAY_ALLOW_LIVE=true.
+    razorpay_key_id: str = Field(default="", alias="RAZORPAY_KEY_ID")
+    razorpay_key_secret: str = Field(default="", alias="RAZORPAY_KEY_SECRET")
+    razorpay_webhook_secret: str = Field(default="", alias="RAZORPAY_WEBHOOK_SECRET")
+    razorpay_allow_live: bool = Field(default=False, alias="RAZORPAY_ALLOW_LIVE")
+    # Demo checkout (no money moves). Disabled automatically in production.
+    demo_checkout_enabled: bool = Field(default=True, alias="DEMO_CHECKOUT_ENABLED")
+    store_currency: str = Field(default="USD", alias="STORE_CURRENCY")
+    # Sales tax as a fraction (0.18 = 18%). 0 means tax is not configured.
+    tax_rate: float = Field(default=0.0, ge=0, le=0.5, alias="TAX_RATE")
+
     # App
     app_env: str = Field(
         default="development",

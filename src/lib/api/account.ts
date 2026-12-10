@@ -83,3 +83,25 @@ export function validateAddress(a: AddressInput): Partial<Record<keyof AddressIn
     e.postal_code = a.country === "IN" ? "PIN codes have 6 digits." : "Enter a valid postal code.";
   return e;
 }
+
+export function toInput(a: Address): AddressInput {
+  return {
+    full_name: a.full_name,
+    phone: a.phone,
+    line1: a.line1,
+    line2: a.line2 ?? "",
+    city: a.city,
+    state: a.state,
+    postal_code: a.postal_code,
+    country: a.country,
+    is_default: a.is_default,
+  };
+}
+
+export function formatAddress(
+  a: Pick<Address, "line1" | "line2" | "city" | "state" | "postal_code" | "country">,
+) {
+  return [a.line1, a.line2, `${a.city}, ${a.state} ${a.postal_code}`, a.country]
+    .filter(Boolean)
+    .join(", ");
+}

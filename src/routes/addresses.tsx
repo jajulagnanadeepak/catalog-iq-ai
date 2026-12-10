@@ -5,7 +5,8 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { AccountLayout, SignInPrompt } from "@/components/account/account-layout";
-import { AddressForm, formatAddress, toInput } from "@/components/account/address-form";
+import { AddressForm } from "@/components/account/address-form";
+import { formatAddress, toInput } from "@/lib/api/account";
 import { useAuth } from "@/components/auth-context";
 import { EmptyState, ErrorState } from "@/components/common/states";
 import {

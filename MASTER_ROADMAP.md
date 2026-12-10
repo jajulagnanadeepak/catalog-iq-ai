@@ -398,6 +398,12 @@ but not finished); new workstreams start at WS-G.
 
 Original scope: server-side cart and orders, inventory, checkout without real payments (demo only, per Phase 1 condition 10), admin catalogue tools behind RBAC, an optional LLM-backed copilot with a provider abstraction, timeouts, cost limits and output validation, and an online search-quality feedback loop. Each item needs its own design and owner approval.
 
+### WS-P — Production commerce transformation (2026-12-10)
+- P1 theme ✅ (#65) · P2 catalogue v2 ✅ (#66) · P3 account ✅ (#67)
+- P4 payments & orders (Razorpay test mode, server pricing, coupons, lifecycle, refunds) — in review
+- P5 admin: product CRUD, image upload, user list/roles/suspend, review moderation, audit-log viewer, dashboard metrics endpoint — next
+- P6 hardening: E2E browser tests, security audit, performance, deployment docs, PROJECT_COMPLETION_REPORT.md
+
 ## 7. Cross-cutting gap summaries
 
 **Testing gaps.** Backend: no rate-limit, security-header or input-bound tests (none exist to test yet); visual search tested only with mocks; no load test. Frontend: zero automated tests. E2E: none. AI: eval harness exists for search ranking but not for intent detection or the copilot.

@@ -19,28 +19,6 @@ const EMPTY: AddressInput = {
   is_default: false,
 };
 
-export function toInput(a: Address): AddressInput {
-  return {
-    full_name: a.full_name,
-    phone: a.phone,
-    line1: a.line1,
-    line2: a.line2 ?? "",
-    city: a.city,
-    state: a.state,
-    postal_code: a.postal_code,
-    country: a.country,
-    is_default: a.is_default,
-  };
-}
-
-export function formatAddress(
-  a: Pick<Address, "line1" | "line2" | "city" | "state" | "postal_code" | "country">,
-) {
-  return [a.line1, a.line2, `${a.city}, ${a.state} ${a.postal_code}`, a.country]
-    .filter(Boolean)
-    .join(", ");
-}
-
 /** Add/edit address form with inline validation; the server validates again. */
 export function AddressForm({
   initial,
