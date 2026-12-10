@@ -1,10 +1,46 @@
 # CatalogIQ AI — Project Completion Report
 
-**Date:** 2026-12-09 · **Final `main`:** see the merge commit of the PR that adds this file (previous: `08f85c3`) · **Deployment:** not publicly deployed (owner decision)
+**Date:** 2026-12-10 (updated) · **`main` before this update:** `0825f7a` · **Deployment:** not publicly deployed (owner decision)
 
 ## Verdict
 
 **Complete for the agreed roadmap, with the owner decisions listed under "Still open" outstanding.** Every roadmap workstream is merged or explicitly deferred with a reason. The application was run end to end against the real MongoDB, the real FAISS index and the real CLIP model, and every major flow worked after fixing the issues that run exposed (PR #61). CI passes on `main`.
+
+## Update 2026-12-10: verification and admin
+
+- **New PRs since the first report:**
+  - #64 redesign, #65 blue theme, #66 catalogue v2 (39 active store products), #67 account.
+  - #68 Razorpay test mode and orders (`27ad0c9`).
+  - #69 AI audit fixes (`8355900`).
+  - #70 admin management (`0825f7a`).
+- **Tests:**
+  - Backend: 1,107 passed.
+  - Frontend: 95 passed; tsc clean; lint 0 errors; build OK.
+  - CI is green on #70, including the Docker smoke test.
+- **AI audit:** every endpoint was probed live.
+  - **Fixed:**
+    - The copilot returned HTTP 500 when products had no rating.
+    - The copilot answered small talk with "I found 5 products".
+    - Gibberish searches got no weak-match warning.
+    - `/recommend` returned nothing for "office wear".
+    - Visual search showed a missing rating as 0.
+  - **Latency:** semantic search 0.3–0.4 s warm; visual search ~1.5 s warm (~22 s cold, to load CLIP).
+- **Admin:**
+  - Product create, edit and archive.
+  - Image upload, re-encoded to WebP.
+  - User roles and suspension, with guards against self-change and losing the last admin.
+  - Audit log viewer.
+  - Dashboard metrics from live queries. Revenue counts only provider-verified payments.
+- **Live probe:** run with throwaway accounts and products. Every record it created was deleted.
+- **Still needs the owner:**
+  - Razorpay test keys and a webhook secret, so a real sandbox payment can run.
+  - Currency (USD vs INR).
+  - Tax rate.
+  - Email provider.
+- **Not built:**
+  - Browser E2E suite.
+  - Server-side wishlist.
+  - Review moderation (customers can't submit reviews yet).
 
 ## Overview
 
@@ -113,13 +149,13 @@ docker compose up --build
 2. **J-5:** `articles.csv` to Git LFS or an external download. This rewrites history or changes the remote.
 3. **LLM-backed copilot:** needs a paid provider key and cost limits.
 4. **Branch protection:** make the CI jobs required checks.
-5. **Test records from the live run:** one throwaway account `e2e-check-<timestamp>@example.com` and its demo order (`6b18671cae485b8fd21e268c`) are in the database. Delete them if unwanted.
+5. **Test records from the 2026-12-09 live run:** one throwaway account `e2e-check-<timestamp>@example.com` and its demo order (`6b18671cae485b8fd21e268c`) are in the database. Delete them if unwanted.
 
 ## Remaining limitations
 
 - Rate limits and caches are per process; with several replicas, put a shared limiter in front.
-- The store catalogue has 12 products. The H&M catalogue has no prices or images, so it can be searched but not bought.
-- There is no CSP from the app (it is set at the host); payments are demo only by design.
+- The store catalogue has 39 active products (seeded demo data, labelled as such). The H&M catalogue has no prices or images, so it can be searched but not bought.
+- There is no CSP from the app (it is set at the host); card payments use Razorpay test mode; demo checkout is disabled when `APP_ENV=production`.
 - Deferred with reasons in `MASTER_ROADMAP.md`:
   - I-1/I-2 (router merge and package layout);
   - K-3/K-5;
